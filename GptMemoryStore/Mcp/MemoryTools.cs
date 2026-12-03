@@ -61,7 +61,7 @@ namespace GptMemoryStore.Mcp
             Idempotent = false,
             OpenWorld = false,
             UseStructuredContent = true)]
-        [Description("Create a durable memory and return the complete created record. The user's standing instruction authorises saving stable, non-sensitive information expected to improve assistance for at least two months, even when the user does not say 'remember this'. Prior to adding, check existing memories for duplicates or a related memory to revise. Do not store transient details, guesses, credentials, or highly sensitive information.")]
+        [Description("Create a durable memory and return the complete created record. The user's standing instruction authorises saving stable information expected to improve assistance for at least two months, even when the user does not say 'remember this'. Prior to adding, check existing memories for duplicates or a related memory to revise. Do not store transient details or guesses.")]
         public MemoryToolResult Add(
             [Description("The memory content to store.")] string content,
             [Description("The origin or rationale for the memory.")] string source,
