@@ -400,7 +400,7 @@ The API uses standard REST + JSON. Generate clients with:
 The `.github/workflows/dotnet.yml` runs on every push/PR to `master`:
 
 1. **Checkout** repository
-2. **Setup .NET** 10.0.x
+2. **Determine and setup .NET** from `GptMemoryStore/GptMemoryStore.csproj`
 3. **Restore** dependencies
 4. **Build** (no restore)
 5. **Test** (no build, normal verbosity)

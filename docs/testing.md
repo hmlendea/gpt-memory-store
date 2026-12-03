@@ -394,7 +394,7 @@ Runs on:
 - Push to `master`
 - Pull requests to `master`
 - Ubuntu latest
-- .NET 10.0.x
+- .NET version derived from `GptMemoryStore/GptMemoryStore.csproj`
 
 ### Local CI Reproduction
 
