@@ -342,7 +342,7 @@ GPT Memory Store runs as one self-hosted ASP.NET Core process. It requires a rea
 | Process topology | One ASP.NET Core web host | Availability and scaling are controlled outside this repository |
 | Persistent state | Single local JSON file | Deployments must preserve the configured file separately from application replacement |
 | Store initialisation | Startup creates missing directory and writes `[]` for an absent file | The process identity requires filesystem create and write permission at startup |
-| Release automation | `release.sh` downloads and executes an external .NET release helper | Operators must review and trust the referenced deployment helper before execution |
+| Release automation | Published GitHub Releases trigger `.github/workflows/github-release.yml`, which downloads and executes an external .NET release helper | Maintainers must review the referenced deployment helper before publishing a release |
 
 ## 🛡️ Compatibility Contracts
 
@@ -402,6 +402,7 @@ Alternative repository implementations must preserve the data-object identifier 
 | Persistence model and settings | [GptMemoryStore/DataAccess](GptMemoryStore/DataAccess), [GptMemoryStore/Configuration](GptMemoryStore/Configuration) |
 | Service and response tests | [GptMemoryStore.UnitTests](GptMemoryStore.UnitTests) |
 | Continuous integration | [.github/workflows/dotnet.yml](.github/workflows/dotnet.yml) |
+| Release packaging | [.github/workflows/github-release.yml](.github/workflows/github-release.yml) |
 
 ## 📚 Related Documentation
 

@@ -34,6 +34,7 @@ GPT Memory Store is an ASP.NET Core REST API that persists shared memories for G
   - [Test](#test)
   - [Continuous Integration](#continuous-integration)
   - [Release](#release)
+- [GitHub Actions](#github-actions)
 - [Project Structure](#project-structure)
   - [Projects and Packages](#projects-and-packages)
   - [Directories](#directories)
@@ -229,15 +230,17 @@ The `.github/workflows/dotnet.yml` workflow restores dependencies, compiles the 
 
 ### Release
 
-The repository includes `release.sh`, which delegates to the upstream deployment script used by the project maintainer.
+Maintainers publish a GitHub Release to trigger the release workflow. The workflow reads the release tag, builds self-contained archives for supported runtimes, and attaches them to the published release.
 
-```bash
-bash ./release.sh 1.0.4
-```
+The workflow downloads and executes the external release helper from `https://raw.githubusercontent.com/hmlendea/dotnet-release-scripts/refs/heads/master/dotnet/10.0.sh`; review the script before publishing a release.
 
-This script downloads and executes an external release helper from `https://raw.githubusercontent.com/hmlendea/deployment-scripts/master/release/dotnet/10.0.sh`.
+## ⚙️ GitHub Actions
 
-**Note:** Piping into `bash` is an intensely controversial topic. Please review any external scripts before running them in your environment!
+| Workflow | Purpose | What it does |
+|----------|---------|--------------|
+| [ .NET ](https://github.com/hmlendea/gpt-memory-store/blob/master/.github/workflows/dotnet.yml) | Continuous integration | Restores dependencies, builds the solution, and runs tests for pushes and pull requests to `master`. |
+| [ GitHub Release ](https://github.com/hmlendea/gpt-memory-store/blob/master/.github/workflows/github-release.yml) | Release packaging | Builds runtime archives when a release is published and uploads them as release assets. |
+| [ Security ](https://github.com/hmlendea/gpt-memory-store/blob/master/.github/workflows/security.yml) | Security analysis | Runs dependency vulnerability scanning and CodeQL analysis for pushes, pull requests, and the scheduled scan. |
 
 ## 🗂️ Project Structure
 

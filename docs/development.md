@@ -66,11 +66,11 @@ gpt-memory-store/
 │   ├── MemoriesApiIntegrationTests.cs
 │   └── TestServerRemoteIpStartupFilter.cs
 ├── .github/workflows/dotnet.yml       # CI pipeline
+├── .github/workflows/github-release.yml # Release packaging
 ├── ARCHITECTURE.md                    # Architecture documentation
 ├── PRIVACY.md                         # Data handling documentation
 ├── SECURITY.md                        # Security policy
 ├── README.md                          # Project overview
-├── release.sh                         # Release automation
 └── GptMemoryStore.slnx                # Solution file
 ```
 
@@ -417,16 +417,11 @@ dotnet test --no-build --verbosity normal
 
 ## Release Process
 
-Maintainer-only (uses external deployment script):
+Maintainers publish a GitHub Release to trigger `.github/workflows/github-release.yml`. The workflow extracts the semantic version from the release tag, builds self-contained archives for supported runtimes, and attaches them to the release.
 
-```bash
-# From repository root
-bash ./release.sh 1.0.5
-```
+The workflow downloads and executes `https://raw.githubusercontent.com/hmlendea/dotnet-release-scripts/refs/heads/master/dotnet/10.0.sh`.
 
-This downloads and executes `https://raw.githubusercontent.com/hmlendea/deployment-scripts/master/release/dotnet/10.0.sh`
-
-**Review the external script before running.**
+**Review the external script before publishing a release.**
 
 ---
 
