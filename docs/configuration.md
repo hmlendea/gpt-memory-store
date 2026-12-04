@@ -76,6 +76,46 @@ This application is a resource server, not an authorization server. Configure th
 
 ---
 
+### LimitsSettings
+
+**Configuration Section:** `limitsSettings`
+
+Bounds the size, count and timing ceilings applied to memory payloads, pages, batches and search inputs. Defaults are derived from ChatGPT response budgets (an 8,000-token response cap, with a conservative 3 characters per token), so a full-memory page fits inside a single response.
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| MaxContentLength | integer | `20000` | Maximum characters accepted for a memory `content` |
+| MaxSummaryLength | integer | `512` | Maximum characters accepted for a memory `summary` |
+| MaxResponseCharacters | integer | `24000` | Maximum estimated characters returned by any single response |
+| MaxFullMemoryPageCharacters | integer | `21000` | Estimated character budget for one page of full memories |
+| MaxSummaryPageCharacters | integer | `9000` | Estimated character budget for one page of summaries |
+| RecordMetadataReserveCharacters | integer | `256` | Estimated metadata overhead added per record when budgeting pages |
+| MaxTagsPerMemory | integer | `20` | Maximum tags accepted on a memory |
+| MaxTagLength | integer | `64` | Maximum characters in a single tag |
+| DefaultPageSize | integer | `50` | Page size used when a request does not specify one |
+| MaxPageSize | integer | `200` | Largest accepted page size |
+| MaxBatchIdentifiers | integer | `100` | Maximum identifiers accepted in one batch request, after de-duplication |
+| MaxSearchPatternLength | integer | `256` | Maximum characters accepted in a regular-expression search pattern |
+| SearchTimeoutMilliseconds | integer | `200` | Regular-expression match timeout |
+
+**Environment Variables:** every property maps through the `LimitsSettings__` prefix, for example `LimitsSettings__MaxSummaryLength` and `LimitsSettings__MaxPageSize`.
+
+**Validation Rules:**
+- Every limit must be greater than zero
+- `DefaultPageSize` must not exceed `MaxPageSize`
+- `MaxFullMemoryPageCharacters` and `MaxSummaryPageCharacters` must not exceed `MaxResponseCharacters`
+- `MaxContentLength + RecordMetadataReserveCharacters` must not exceed `MaxFullMemoryPageCharacters`, so a single memory always fits inside one page
+- `SearchTimeoutMilliseconds` must be between `1` and `5000` inclusive
+
+Invalid values throw `InvalidOperationException` during startup and the application does not start. Raising `MaxContentLength` therefore requires raising the page and response budgets in step. The limits are read once at startup; changing them requires an application restart.
+
+**Enforcement:**
+- Limits are enforced when memories are written; reads never reject a stored record for exceeding a limit
+- Lowering a limit is safe for existing data: records stored under an earlier configuration remain readable
+- Over-limit values are rejected rather than truncated
+
+---
+
 ### NuciLoggerSettings
 
 **Configuration Section:** `nuciLoggerSettings`
@@ -113,6 +153,21 @@ Structured log entries include:
   "dataStoreSettings": {
     "memoryStorePath": "Data/memories.json"
   },
+  "limitsSettings": {
+    "maxContentLength": 20000,
+    "maxSummaryLength": 512,
+    "maxResponseCharacters": 24000,
+    "maxFullMemoryPageCharacters": 21000,
+    "maxSummaryPageCharacters": 9000,
+    "recordMetadataReserveCharacters": 256,
+    "maxTagsPerMemory": 20,
+    "maxTagLength": 64,
+    "defaultPageSize": 50,
+    "maxPageSize": 200,
+    "maxBatchIdentifiers": 100,
+    "maxSearchPatternLength": 256,
+    "searchTimeoutMilliseconds": 200
+  },
   "nuciLoggerSettings": {
     "logFilePath": "logfile.log",
     "isFileOutputEnabled": true
@@ -128,8 +183,13 @@ Structured log entries include:
 |---------------------|---------|---------|
 | `SecuritySettings__ApiKey` | `securitySettings.apiKey` | `sk-abc123...` |
 | `DataStoreSettings__MemoryStorePath` | `dataStoreSettings.memoryStorePath` | `/data/memories.json` |
+| `LimitsSettings__MaxContentLength` | `limitsSettings.maxContentLength` | `20000` |
+| `LimitsSettings__MaxSummaryLength` | `limitsSettings.maxSummaryLength` | `512` |
+| `LimitsSettings__MaxPageSize` | `limitsSettings.maxPageSize` | `200` |
 | `NuciLoggerSettings__LogFilePath` | `nuciLoggerSettings.logFilePath` | `/var/log/gpt-memory-store.log` |
 | `NuciLoggerSettings__IsFileOutputEnabled` | `nuciLoggerSettings.isFileOutputEnabled` | `false` |
+
+Every other `limitsSettings` property maps the same way through the `LimitsSettings__` prefix.
 
 ---
 
@@ -170,6 +230,7 @@ Use your platform's secret management:
 
 The application performs minimal validation at startup:
 - `MemoryStorePath`: Throws `ArgumentException` if null/whitespace
+- `LimitsSettings`: Throws `InvalidOperationException` when a limit is not positive or when a page, response-budget or content-fit relationship is violated
 - `ApiKey`: No validation; empty key allows unauthenticated access
 - `LogFilePath`: No validation; failures surface on first log write
 
@@ -183,6 +244,7 @@ configurationBuilder.AddInMemoryCollection(new Dictionary<string, string>
 {
     ["SecuritySettings:ApiKey"] = "integration-test-api-key",
     ["DataStoreSettings:MemoryStorePath"] = "/tmp/test/memories.json",
+    ["LimitsSettings:MaxSummaryLength"] = "512",
     ["NuciLoggerSettings:IsFileOutputEnabled"] = "false"
 });
 ```

@@ -93,6 +93,7 @@ Write operations return the standard NuciAPI success response. The `POST` reques
 
 - Records reside in one local JSON file; deployments require durable, writable storage for persistence across application replacements.
 - `POST /Memories` does not return the generated memory identifier. Retrieve the collection after creation to obtain it.
+- Size, page, batch and search ceilings are configurable through `limitsSettings` and validated at startup; invalid values prevent the application from starting.
 - The collection endpoint has no pagination or filtering parameters.
 
 ## 📦 Installation
@@ -116,7 +117,7 @@ The application binds its settings during startup through the standard ASP.NET C
 
 | File | Scope | Purpose |
 |------|-------|---------|
-| `GptMemoryStore/appsettings.json` | Application | Defines authorisation, JSON persistence, and file logging settings |
+| `GptMemoryStore/appsettings.json` | Application | Defines authorisation, JSON persistence, limits, and file logging settings |
 
 ### Settings
 
@@ -130,6 +131,19 @@ The subsequent settings are recognised:
 | `mcpSettings` | `requiredScope` | `string` | `memories` | When MCP is enabled | Required token scope for MCP access |
 | `securitySettings` | `apiKey` | `string` | No usable default | Yes | Shared secret presented by REST clients through the `Authorization` header |
 | `dataStoreSettings` | `memoryStorePath` | `string` | `Data/memories.json` | Yes | JSON memory-store path, relative to the application working directory when not absolute |
+| `limitsSettings` | `maxContentLength` | `integer` | `20000` | No | Maximum content length accepted on writes |
+| `limitsSettings` | `maxSummaryLength` | `integer` | `512` | No | Maximum summary length accepted on writes |
+| `limitsSettings` | `maxResponseCharacters` | `integer` | `24000` | No | Maximum response character budget |
+| `limitsSettings` | `maxFullMemoryPageCharacters` | `integer` | `21000` | No | Full-memory page character budget |
+| `limitsSettings` | `maxSummaryPageCharacters` | `integer` | `9000` | No | Summary page character budget |
+| `limitsSettings` | `recordMetadataReserveCharacters` | `integer` | `256` | No | Per-record metadata reserve for page budgeting |
+| `limitsSettings` | `maxTagsPerMemory` | `integer` | `20` | No | Maximum tags per memory |
+| `limitsSettings` | `maxTagLength` | `integer` | `64` | No | Maximum tag length |
+| `limitsSettings` | `defaultPageSize` | `integer` | `50` | No | Default collection page size |
+| `limitsSettings` | `maxPageSize` | `integer` | `200` | No | Maximum collection page size |
+| `limitsSettings` | `maxBatchIdentifiers` | `integer` | `100` | No | Maximum batch identifiers |
+| `limitsSettings` | `maxSearchPatternLength` | `integer` | `256` | No | Maximum search pattern length |
+| `limitsSettings` | `searchTimeoutMilliseconds` | `integer` | `200` | No | Regex match timeout |
 | `nuciLoggerSettings` | `logFilePath` | `string` | `logfile.log` | When file output is active | Structured log destination, relative to the application working directory when not absolute |
 | `nuciLoggerSettings` | `isFileOutputEnabled` | `boolean` | `true` | Yes | Activates or deactivates file log output |
 
@@ -141,7 +155,7 @@ Configuration is bound to singleton settings during startup. Restart the applica
 
 ### Secret Management
 
-The committed configuration contains non-secret template values. Provide the genuine REST API key and OAuth provider settings through trusted configuration. ASP.NET Core environment configuration maps `SecuritySettings__ApiKey` to `securitySettings.apiKey`, and maps MCP values through `McpSettings__IsEnabled`, `McpSettings__Authority`, `McpSettings__Resource`, and `McpSettings__RequiredScope`.
+The committed configuration contains non-secret template values. Provide the genuine REST API key and OAuth provider settings through trusted configuration. ASP.NET Core environment configuration maps `SecuritySettings__ApiKey` to `securitySettings.apiKey`, maps MCP values through `McpSettings__IsEnabled`, `McpSettings__Authority`, `McpSettings__Resource`, and `McpSettings__RequiredScope`, and maps every ceiling through the `LimitsSettings__` prefix, for example `LimitsSettings__MaxSummaryLength`.
 
 ## 🧩 Compatibility
 
@@ -259,7 +273,7 @@ The solution separates the ASP.NET Core service from its NUnit test project. Wit
 | Directory | Purpose |
 |-----------|---------|
 | `GptMemoryStore/Api` | Controllers and HTTP request/response contracts |
-| `GptMemoryStore/Configuration` | Strongly typed MCP, persistence and security settings |
+| `GptMemoryStore/Configuration` | Strongly typed MCP, persistence, limits and security settings |
 | `GptMemoryStore/Mcp` | MCP tools, transport registration and OAuth resource protection |
 | `GptMemoryStore/DataAccess` | File-persistence data objects |
 | `GptMemoryStore/Service` | Memory operations, domain models, and mappings |

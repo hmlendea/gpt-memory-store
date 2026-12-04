@@ -20,6 +20,8 @@ GptMemoryStore.UnitTests/
 ├── Api/Responses/
 │   ├── GetMemoryResponseTests.cs      # Single memory response DTO
 │   └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count)
+├── Configuration/
+│   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 └── Service/
     └── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation
 ```
@@ -88,6 +90,14 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Constructor/Count** | Empty count zero, Empty list empty, Three memories count three, Single memory contains that memory, Count equals memories count |
 | **Ordering** | Different UpdatedDateTime → descending, Null UpdatedDateTime → CreatedDateTime descending, Mixed → UpdatedDateTime takes priority |
 
+#### LimitsSettingsTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Binding** | Documented defaults for all thirteen limits, overrides for all thirteen limits |
+| **Validation** | Non-positive limit (per limit), default page size above maximum page size, search timeout outside the `1`–`5000` range, page or summary budget above the response budget, content that cannot fit a page, default content-fit relationship |
+| **Resolution** | A single `MemoryLimits` snapshot is resolved from the container |
+
 ### Test Helpers
 
 ```csharp
@@ -121,9 +131,10 @@ static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string con
 
 ```
 GptMemoryStore.IntegrationTests/
-├── IntegrationTestApplicationFactory.cs  # Custom WebApplicationFactory
-├── MemoriesApiIntegrationTests.cs        # All HTTP endpoint tests
-└── TestServerRemoteIpStartupFilter.cs    # Test server configuration
+├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
+├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
+├── MemoriesApiIntegrationTests.cs          # All HTTP endpoint tests
+└── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
 
 ### Test Infrastructure
@@ -131,13 +142,27 @@ GptMemoryStore.IntegrationTests/
 #### IntegrationTestApplicationFactory
 
 ```csharp
-public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Program>
+public sealed class IntegrationTestApplicationFactory(
+    string memoryStorePath,
+    string apiKey) : WebApplicationFactory<Program>
 {
-    public IntegrationTestApplicationFactory(string memoryStorePath, string apiKey)
+    private readonly Dictionary<string, string> settingsOverrides = new(StringComparer.OrdinalIgnoreCase);
+
+    public IntegrationTestApplicationFactory(
+        string memoryStorePath,
+        string apiKey,
+        IEnumerable<KeyValuePair<string, string>> settingsOverrides)
+        : this(memoryStorePath, apiKey)
     {
-        MemoryStorePath = memoryStorePath;
-        ApiKey = apiKey;
+        foreach (KeyValuePair<string, string> setting in settingsOverrides)
+        {
+            this.settingsOverrides[setting.Key] = setting.Value;
+        }
     }
+
+    public string MemoryStorePath { get; } = memoryStorePath;
+
+    public string ApiKey { get; } = apiKey;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -145,12 +170,24 @@ public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Pr
             .AddSingleton<IStartupFilter, TestServerRemoteIpStartupFilter>());
 
         builder.ConfigureAppConfiguration((_, configurationBuilder) => configurationBuilder
-            .AddInMemoryCollection(new Dictionary<string, string>
-            {
-                ["SecuritySettings:ApiKey"] = ApiKey,
-                ["DataStoreSettings:MemoryStorePath"] = MemoryStorePath,
-                ["NuciLoggerSettings:IsFileOutputEnabled"] = "false"
-            }));
+            .AddInMemoryCollection(CreateSettings()));
+    }
+
+    private IEnumerable<KeyValuePair<string, string>> CreateSettings()
+    {
+        Dictionary<string, string> settings = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["SecuritySettings:ApiKey"] = ApiKey,
+            ["DataStoreSettings:MemoryStorePath"] = MemoryStorePath,
+            ["NuciLoggerSettings:IsFileOutputEnabled"] = "false"
+        };
+
+        foreach (KeyValuePair<string, string> setting in settingsOverrides)
+        {
+            settings[setting.Key] = setting.Value;
+        }
+
+        return settings;
     }
 }
 ```
@@ -158,6 +195,7 @@ public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Pr
 **Key features:**
 - Isolated temporary directory per test run
 - In-memory configuration (no file dependencies)
+- Optional per-fixture configuration overrides through the second constructor, used to exercise custom `limitsSettings` values
 - File logging disabled for speed/cleanliness
 - Custom `TestServerRemoteIpStartupFilter` for test server
 
@@ -189,6 +227,12 @@ public void TearDown()
 ```
 
 ### Test Coverage
+
+#### Configuration
+
+| Test | Description |
+|------|-------------|
+| `GivenCustomLimitsInConfiguration_WhenStarting_ThenTheCustomValuesAreUsed` | Overridden `limitsSettings` values reach the resolved `MemoryLimits` snapshot |
 
 #### Authentication
 
