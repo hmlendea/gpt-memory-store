@@ -224,7 +224,10 @@ Use `GptMemoryStoreOperation` and `GptMemoryStoreLogInfoKey` for structured logg
 ```csharp
 logger.Info(GptMemoryStoreOperation.CreateMemory, OperationStatus.Started,
     new LogInfo(GptMemoryStoreLogInfoKey.Id, memory.Id),
-    new LogInfo(GptMemoryStoreLogInfoKey.Content, memory.Content));
+    new LogInfo(GptMemoryStoreLogInfoKey.ContentLength, memory.Content.Length),
+    new LogInfo(GptMemoryStoreLogInfoKey.SummaryLength, memory.Summary.Length));
+
+// Never log memory content or summary values; log only their lengths.
 ```
 
 ---
