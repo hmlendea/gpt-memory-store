@@ -38,6 +38,7 @@ Authorization: Bearer <api-key>
 
 {
   "content": "string",
+  "summary": "string",
   "source": "string",
   "confidence": 0.95
 }
@@ -47,7 +48,8 @@ Authorization: Bearer <api-key>
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| content | string | Yes | Free-text memory content |
+| content | string | Yes | Free-text memory content; maximum from `limitsSettings.maxContentLength` (default 20,000) |
+| summary | string | No | Optional summary; defaults to empty; maximum from `limitsSettings.maxSummaryLength` (default 512) |
 | source | string | Yes | Free-text source identifier |
 | confidence | decimal | Yes | Confidence value (0.0 to 1.0) |
 | id | string | No | Ignored if provided; server generates a new GUID |
@@ -85,6 +87,7 @@ Authorization: Bearer <api-key>
       "createdDateTime": "2024-01-15T10:30:00.0000000+00:00",
       "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
       "content": "string",
+      "summary": "string",
       "source": "string",
       "confidence": 0.95
     }
@@ -130,6 +133,7 @@ Authorization: Bearer <api-key>
   "createdDateTime": "2024-01-15T10:30:00.0000000+00:00",
   "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
   "content": "string",
+  "summary": "string",
   "source": "string",
   "confidence": 0.95
 }
@@ -153,6 +157,7 @@ Authorization: Bearer <api-key>
 {
   "id": "string",
   "content": "string",
+  "summary": "string",
   "source": "string",
   "confidence": 0.95
 }
@@ -163,7 +168,8 @@ Authorization: Bearer <api-key>
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | id | string | Yes | Memory identifier to update |
-| content | string | Yes | New content |
+| content | string | Yes | New content; maximum from `limitsSettings.maxContentLength` (default 20,000) |
+| summary | string | No | Replacement summary; defaults to empty; maximum from `limitsSettings.maxSummaryLength` (default 512) |
 | source | string | Yes | New source |
 | confidence | decimal | Yes | New confidence value |
 
@@ -209,7 +215,7 @@ All endpoints use NuciAPI middleware for exception handling. Common error respon
 
 | Status Code | Condition |
 |-------------|-----------|
-| 400 Bad Request | Malformed JSON in request body |
+| 400 Bad Request | Malformed JSON or content/summary exceeds the configured write-time limit |
 | 415 Unsupported Media Type | Missing or incorrect Content-Type header |
 | 500 Internal Server Error | Authentication failure, repository errors, or unhandled exceptions |
 
@@ -227,6 +233,7 @@ Authentication failures return 500 (not 401/403) due to NuciAPI middleware behav
 | createdDateTime | string | ISO 8601 with 7 decimal places | No |
 | updatedDateTime | string | ISO 8601 with 7 decimal places | Yes |
 | content | string | Free text | No (empty allowed) |
+| summary | string | Configured character limit | No (empty allowed) |
 | source | string | Free text | No (empty allowed) |
 | confidence | decimal | 0.0 to 1.0 | No |
 

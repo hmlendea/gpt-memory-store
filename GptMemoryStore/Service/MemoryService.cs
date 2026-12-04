@@ -15,10 +15,14 @@ namespace GptMemoryStore.Service
 {
     public sealed class MemoryService(
         IFileRepository<GptMemoryDataObject> repository,
-        ILogger logger) : IMemoryService
+        ILogger logger,
+        MemoryLimits memoryLimits) : IMemoryService
     {
         public void Create(GptMemory memory)
         {
+            MemoryValidation.ValidateContent(memory.Content, memoryLimits);
+            MemoryValidation.ValidateSummary(memory.Summary, memoryLimits);
+
             IEnumerable<LogInfo> logInfos =
             [
                 new LogInfo(GptMemoryStoreLogInfoKey.Id, memory.Id)
@@ -28,7 +32,10 @@ namespace GptMemoryStore.Service
                 GptMemoryStoreOperation.CreateMemory,
                 OperationStatus.Started,
                 logInfos,
-                new LogInfo(GptMemoryStoreLogInfoKey.Content, memory.Content),
+                new LogInfo(GptMemoryStoreLogInfoKey.ContentLength, GetLength(memory.Content)),
+                new LogInfo(GptMemoryStoreLogInfoKey.SummaryLength, GetLength(memory.Summary)),
+                new LogInfo(GptMemoryStoreLogInfoKey.MaxContentLength, memoryLimits.MaxContentLength),
+                new LogInfo(GptMemoryStoreLogInfoKey.MaxSummaryLength, memoryLimits.MaxSummaryLength),
                 new LogInfo(GptMemoryStoreLogInfoKey.Source, memory.Source),
                 new LogInfo(GptMemoryStoreLogInfoKey.Confidence, memory.Confidence));
 
@@ -119,6 +126,9 @@ namespace GptMemoryStore.Service
 
         public void Update(GptMemory memory)
         {
+            MemoryValidation.ValidateContent(memory.Content, memoryLimits);
+            MemoryValidation.ValidateSummary(memory.Summary, memoryLimits);
+
             IEnumerable<LogInfo> logInfos =
             [
                 new LogInfo(GptMemoryStoreLogInfoKey.Id, memory.Id)
@@ -128,7 +138,10 @@ namespace GptMemoryStore.Service
                 GptMemoryStoreOperation.UpdateMemory,
                 OperationStatus.Started,
                 logInfos,
-                new LogInfo(GptMemoryStoreLogInfoKey.Content, memory.Content),
+                new LogInfo(GptMemoryStoreLogInfoKey.ContentLength, GetLength(memory.Content)),
+                new LogInfo(GptMemoryStoreLogInfoKey.SummaryLength, GetLength(memory.Summary)),
+                new LogInfo(GptMemoryStoreLogInfoKey.MaxContentLength, memoryLimits.MaxContentLength),
+                new LogInfo(GptMemoryStoreLogInfoKey.MaxSummaryLength, memoryLimits.MaxSummaryLength),
                 new LogInfo(GptMemoryStoreLogInfoKey.Source, memory.Source),
                 new LogInfo(GptMemoryStoreLogInfoKey.Confidence, memory.Confidence));
 
@@ -153,6 +166,16 @@ namespace GptMemoryStore.Service
 
                 throw;
             }
+        }
+
+        private static int GetLength(string value)
+        {
+            if (value is null)
+            {
+                return 0;
+            }
+
+            return value.Length;
         }
 
         public void Delete(string id)

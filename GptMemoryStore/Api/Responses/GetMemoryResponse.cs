@@ -24,9 +24,12 @@ namespace GptMemoryStore.Api.Responses
         public string Content { get; set; } = memory.Content;
 
         [HmacOrder(5)]
-        public string Source { get; set; } = memory.Source;
+        public string Summary { get; set; } = memory.Summary;
 
         [HmacOrder(6)]
+        public string Source { get; set; } = memory.Source;
+
+        [HmacOrder(7)]
         public decimal Confidence { get; set; } = memory.Confidence;
     }
 }

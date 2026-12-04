@@ -67,14 +67,18 @@ namespace GptMemoryStore.ArchitectureTests
                 .Check(architecture);
         }
 
-        [TestCase("GptMemoryStore.Api.Controllers", "GptMemoryStore.Service.IMemoryService")]
-        [TestCase("GptMemoryStore.Service", "NuciDAL.Repositories.IFileRepository.*")]
-        [TestCase("GptMemoryStore.Service", "NuciLog.Core.ILogger")]
+        [TestCase("GptMemoryStore.Api.Controllers", "Controller", "GptMemoryStore.Service.IMemoryService")]
+        [TestCase("GptMemoryStore.Service", "Service", "NuciDAL.Repositories.IFileRepository.*")]
+        [TestCase("GptMemoryStore.Service", "Service", "NuciLog.Core.ILogger")]
         public void GivenAnApplicationBoundary_WhenCheckingCollaborators_ThenItsAbstractionIsUsed(
             string area,
+            string implementationSuffix,
             string collaborator)
         {
-            IObjectProvider<Class> sourceTypes = Classes().That().ResideInNamespace(area);
+            // Only the boundary implementations collaborate; dependency-free snapshots in the same namespace do not.
+            IObjectProvider<Class> sourceTypes = Classes().That()
+                .ResideInNamespace(area)
+                .And().HaveNameEndingWith(implementationSuffix);
 
             Assert.That(sourceTypes.GetObjects(architecture), Is.Not.Empty);
             Assert.That(

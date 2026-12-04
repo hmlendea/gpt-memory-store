@@ -10,25 +10,45 @@ namespace GptMemoryStore.Service.Mapping
 {
     internal static class GptMemoryMappingExtensions
     {
-        internal static GptMemory ToServiceModel(this GptMemoryDataObject dataObject) => new()
+        internal static GptMemory ToServiceModel(this GptMemoryDataObject dataObject)
         {
-            Id = dataObject.Id,
-            CreatedDateTime = DateTimeOffset.Parse(dataObject.CreatedTimestamp, CultureInfo.InvariantCulture),
-            UpdatedDateTime = ParseNullableTimestamp(dataObject.UpdatedTimestamp),
-            Content = dataObject.Content,
-            Source = dataObject.Source,
-            Confidence = dataObject.Confidence
-        };
+            string summary = dataObject.Summary;
+            if (summary is null)
+            {
+                summary = string.Empty;
+            }
 
-        internal static GptMemoryDataObject ToDataObject(this GptMemory domainModel) => new()
+            return new()
+            {
+                Id = dataObject.Id,
+                CreatedDateTime = DateTimeOffset.Parse(dataObject.CreatedTimestamp, CultureInfo.InvariantCulture),
+                UpdatedDateTime = ParseNullableTimestamp(dataObject.UpdatedTimestamp),
+                Content = dataObject.Content,
+                Summary = summary,
+                Source = dataObject.Source,
+                Confidence = dataObject.Confidence
+            };
+        }
+
+        internal static GptMemoryDataObject ToDataObject(this GptMemory domainModel)
         {
-            Id = domainModel.Id,
-            CreatedTimestamp = domainModel.CreatedDateTime.ToString(DateTimeFormat),
-            UpdatedTimestamp = domainModel.UpdatedDateTime?.ToString(DateTimeFormat),
-            Content = domainModel.Content,
-            Source = domainModel.Source,
-            Confidence = domainModel.Confidence
-        };
+            string summary = domainModel.Summary;
+            if (summary is null)
+            {
+                summary = string.Empty;
+            }
+
+            return new()
+            {
+                Id = domainModel.Id,
+                CreatedTimestamp = domainModel.CreatedDateTime.ToString(DateTimeFormat),
+                UpdatedTimestamp = domainModel.UpdatedDateTime?.ToString(DateTimeFormat),
+                Content = domainModel.Content,
+                Summary = summary,
+                Source = domainModel.Source,
+                Confidence = domainModel.Confidence
+            };
+        }
 
         internal static IEnumerable<GptMemory> ToServiceModels(this IEnumerable<GptMemoryDataObject> dataObjects)
             => dataObjects.Select(dataObject => dataObject.ToServiceModel());

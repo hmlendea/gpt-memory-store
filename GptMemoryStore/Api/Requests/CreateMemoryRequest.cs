@@ -8,6 +8,8 @@ namespace GptMemoryStore.Api.Requests
 
         public required string Content { get; set; }
 
+        public string? Summary { get; set; }
+
         public required string Source { get; set; }
 
         public required decimal Confidence { get; set; }

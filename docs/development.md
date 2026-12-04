@@ -63,7 +63,10 @@ gpt-memory-store/
 │   ├── IntegrationTestApplicationFactory.cs
 │   ├── McpAuthenticationTests.cs
 │   ├── McpProtocolIntegrationTests.cs
+│   ├── MemoriesApiTestBase.cs
 │   ├── MemoriesApiIntegrationTests.cs
+│   ├── MemoriesApiLimitsIntegrationTests.cs
+│   ├── MemoriesApiLegacyStoreIntegrationTests.cs
 │   └── TestServerRemoteIpStartupFilter.cs
 ├── .github/workflows/dotnet.yml       # CI pipeline
 ├── .github/workflows/github-release.yml # Release packaging
@@ -224,7 +227,10 @@ Use `GptMemoryStoreOperation` and `GptMemoryStoreLogInfoKey` for structured logg
 ```csharp
 logger.Info(GptMemoryStoreOperation.CreateMemory, OperationStatus.Started,
     new LogInfo(GptMemoryStoreLogInfoKey.Id, memory.Id),
-    new LogInfo(GptMemoryStoreLogInfoKey.Content, memory.Content));
+    new LogInfo(GptMemoryStoreLogInfoKey.ContentLength, memory.Content.Length),
+    new LogInfo(GptMemoryStoreLogInfoKey.SummaryLength, memory.Summary.Length));
+
+// Never log memory content or summary values; log only their lengths.
 ```
 
 ---

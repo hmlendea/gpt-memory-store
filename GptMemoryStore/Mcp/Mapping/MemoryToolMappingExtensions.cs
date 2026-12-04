@@ -11,6 +11,7 @@ namespace GptMemoryStore.Mcp.Mapping
             CreatedDateTime = memory.CreatedDateTime,
             UpdatedDateTime = memory.UpdatedDateTime,
             Content = memory.Content,
+            Summary = memory.Summary,
             Source = memory.Source,
             Confidence = memory.Confidence
         };

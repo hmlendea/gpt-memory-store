@@ -12,6 +12,8 @@ namespace GptMemoryStore.Service.Models
 
         public string Content { get; set; }
 
+        public string Summary { get; set; } = string.Empty;
+
         public string Source { get; set; }
 
         public decimal Confidence { get; set; }

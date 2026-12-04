@@ -17,9 +17,15 @@ This document describes the testing strategy, structure, and conventions for GPT
 
 ```
 GptMemoryStore.UnitTests/
-├── Api/Responses/
-│   ├── GetMemoryResponseTests.cs      # Single memory response DTO
-│   └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count)
+├── Api/
+│   ├── Requests/CreateMemoryRequestTests.cs # Dynamic request length validation guard
+│   └── Responses/
+│       ├── GetMemoryResponseTests.cs      # Single memory response DTO
+│       └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count)
+├── Configuration/
+│   └── LimitsSettingsTests.cs         # Limits binding and startup validation
+├── Mcp/
+│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, serialisation contract
 └── Service/
     └── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation
 ```
@@ -69,8 +75,8 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 
 | Category | Tests |
 |----------|-------|
-| **Create** | Repository Add called with correct data, SaveChanges called, CreatedTimestamp set, exception rethrow on Add, exception rethrow on SaveChanges |
-| **Get(id)** | Id mapped, Content mapped, Source mapped, Confidence mapped, CreatedDateTime mapped, UpdatedDateTime null handling, UpdatedDateTime mapped, exception rethrow |
+| **Create** | Repository Add called with correct data, Summary defaults to empty, SaveChanges called, CreatedTimestamp set, configurable content/summary length validation before repository access, exception rethrow on Add, exception rethrow on SaveChanges |
+| **Get(id)** | Id mapped, Content mapped, Summary mapped and legacy-null normalisation, Source mapped, Confidence mapped, CreatedDateTime mapped, UpdatedDateTime null handling, UpdatedDateTime mapped, exception rethrow |
 | **Get()** | Count correct, each memory mapped, empty collection, exception rethrow |
 | **Update** | Repository Update called with correct data, SaveChanges called, CreatedDateTime preserved, UpdatedTimestamp set, exception rethrow on Update, exception rethrow on Get during update |
 | **Delete** | Repository Remove called with correct ID, SaveChanges called, exception rethrow on Remove, exception rethrow on SaveChanges after Remove |
@@ -79,7 +85,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 
 | Category | Tests |
 |----------|-------|
-| **Constructor** | Id set, CreatedDateTime formatted, UpdatedDateTime formatted (with value), UpdatedDateTime null handling, Content set, Source set, Confidence set, Confidence boundary values (0.0, 0.5, 1.0), Empty Content, Empty Source |
+| **Constructor** | Id set, CreatedDateTime formatted, UpdatedDateTime formatted (with value), UpdatedDateTime null handling, Content set, Summary set/default, Source set, Confidence set, Confidence boundary values (0.0, 0.5, 1.0), Empty Content, Empty Source |
 
 #### GetMemoriesResponseTests.cs
 
@@ -87,6 +93,23 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Constructor/Count** | Empty count zero, Empty list empty, Three memories count three, Single memory contains that memory, Count equals memories count |
 | **Ordering** | Different UpdatedDateTime → descending, Null UpdatedDateTime → CreatedDateTime descending, Mixed → UpdatedDateTime takes priority |
+
+#### LimitsSettingsTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Binding** | Documented defaults for all thirteen limits, overrides for all thirteen limits |
+| **Validation** | Non-positive limit (per limit), default page size above maximum page size, search timeout outside the `1`–`5000` range, page or summary budget above the response budget, content that cannot fit a page, default content-fit relationship |
+| **Resolution** | A single `MemoryLimits` snapshot is resolved from the container |
+
+#### MemoryToolsTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Read tools** | Empty collection, REST ordering and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
+| **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, confidence and identifier validation |
+| **Limits** | Default and custom summary limits, custom content limit, validation before any service call |
+| **Serialisation** | `id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence` camel-case contract |
 
 ### Test Helpers
 
@@ -121,9 +144,15 @@ static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string con
 
 ```
 GptMemoryStore.IntegrationTests/
-├── IntegrationTestApplicationFactory.cs  # Custom WebApplicationFactory
-├── MemoriesApiIntegrationTests.cs        # All HTTP endpoint tests
-└── TestServerRemoteIpStartupFilter.cs    # Test server configuration
+├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
+├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
+├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations and structured content
+├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
+├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
+├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
+├── MemoriesApiLegacyStoreIntegrationTests.cs # Legacy summary compatibility
+└── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
 
 ### Test Infrastructure
@@ -131,13 +160,27 @@ GptMemoryStore.IntegrationTests/
 #### IntegrationTestApplicationFactory
 
 ```csharp
-public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Program>
+public sealed class IntegrationTestApplicationFactory(
+    string memoryStorePath,
+    string apiKey) : WebApplicationFactory<Program>
 {
-    public IntegrationTestApplicationFactory(string memoryStorePath, string apiKey)
+    private readonly Dictionary<string, string> settingsOverrides = new(StringComparer.OrdinalIgnoreCase);
+
+    public IntegrationTestApplicationFactory(
+        string memoryStorePath,
+        string apiKey,
+        IEnumerable<KeyValuePair<string, string>> settingsOverrides)
+        : this(memoryStorePath, apiKey)
     {
-        MemoryStorePath = memoryStorePath;
-        ApiKey = apiKey;
+        foreach (KeyValuePair<string, string> setting in settingsOverrides)
+        {
+            this.settingsOverrides[setting.Key] = setting.Value;
+        }
     }
+
+    public string MemoryStorePath { get; } = memoryStorePath;
+
+    public string ApiKey { get; } = apiKey;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -145,12 +188,24 @@ public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Pr
             .AddSingleton<IStartupFilter, TestServerRemoteIpStartupFilter>());
 
         builder.ConfigureAppConfiguration((_, configurationBuilder) => configurationBuilder
-            .AddInMemoryCollection(new Dictionary<string, string>
-            {
-                ["SecuritySettings:ApiKey"] = ApiKey,
-                ["DataStoreSettings:MemoryStorePath"] = MemoryStorePath,
-                ["NuciLoggerSettings:IsFileOutputEnabled"] = "false"
-            }));
+            .AddInMemoryCollection(CreateSettings()));
+    }
+
+    private IEnumerable<KeyValuePair<string, string>> CreateSettings()
+    {
+        Dictionary<string, string> settings = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["SecuritySettings:ApiKey"] = ApiKey,
+            ["DataStoreSettings:MemoryStorePath"] = MemoryStorePath,
+            ["NuciLoggerSettings:IsFileOutputEnabled"] = "false"
+        };
+
+        foreach (KeyValuePair<string, string> setting in settingsOverrides)
+        {
+            settings[setting.Key] = setting.Value;
+        }
+
+        return settings;
     }
 }
 ```
@@ -158,6 +213,7 @@ public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Pr
 **Key features:**
 - Isolated temporary directory per test run
 - In-memory configuration (no file dependencies)
+- Optional per-fixture configuration overrides through the second constructor, used to exercise custom `limitsSettings` values
 - File logging disabled for speed/cleanliness
 - Custom `TestServerRemoteIpStartupFilter` for test server
 
@@ -190,6 +246,21 @@ public void TearDown()
 
 ### Test Coverage
 
+#### Configuration
+
+| Test | Description |
+|------|-------------|
+| `GivenCustomLimitsInConfiguration_WhenStarting_ThenTheCustomValuesAreUsed` | Overridden `limitsSettings` values reach the resolved `MemoryLimits` snapshot |
+| `GivenOverriddenResponseBudgetsInConfiguration_WhenValidatingLimits_ThenTheRelationshipsAreRecomputed` | Invalid content/page relationship fails startup |
+
+#### Configured Limits and Legacy Compatibility
+
+| Test | Description |
+|------|-------------|
+| `GivenCustomSummaryAndContentLimitsInConfiguration_WhenCreatingBelowThem_ThenSuccessIsReturned` | Custom 50/20 character limits accept values at the boundary |
+| `GivenCustomSummaryAndContentLimitsInConfiguration_WhenCreatingAboveThem_ThenBadRequestIsReturned` | Custom limits reject over-limit values |
+| `GivenStoreSeededWithLegacyRecordWithoutSummary_WhenGettingAll_ThenRecordLoadsWithEmptySummary` | Records without a stored summary read back as empty |
+
 #### Authentication
 
 | Test | Description |
@@ -208,6 +279,10 @@ public void TearDown()
 | `GivenClientSuppliedIdentifier_WhenCreating_ThenGeneratedIdentifierIsUsed` | Client ID ignored |
 | `GivenBoundaryConfidence_WhenCreating_ThenConfidenceIsPreserved` | 0, 0.5, 1.0 preserved |
 | `GivenEmptyTextFields_WhenCreating_ThenValuesArePersisted` | Empty strings allowed |
+| `GivenSummary_WhenCreatingAndGetting_ThenSummaryIsReturned` | Summary round-trips through HTTP |
+| `GivenNoSummary_WhenCreating_ThenSummaryIsEmpty` | Missing summary defaults to empty |
+| `GivenSummaryAtDefaultMaximum_WhenCreating_ThenSuccessIsReturned` / `GivenSummaryAboveDefaultMaximum_WhenCreating_ThenBadRequestIsReturned` | Summary boundary enforcement |
+| `GivenContentAtDefaultMaximum_WhenCreating_ThenSuccessIsReturned` / `GivenContentAboveDefaultMaximum_WhenCreating_ThenBadRequestIsReturned` | Content boundary enforcement |
 | `GivenMalformedJson_WhenCreating_ThenBadRequestIsReturned` | 400 Bad Request |
 | `GivenMissingRequestBody_WhenCreating_ThenUnsupportedMediaTypeIsReturned` | 415 Unsupported Media Type |
 
@@ -225,6 +300,7 @@ public void TearDown()
 | Test | Description |
 |------|-------------|
 | `GivenExistingMemory_WhenUpdating_ThenAllMutableFieldsAreRevised` | Content, Source, Confidence updated; CreatedDateTime preserved; UpdatedDateTime set |
+| `GivenSummaryAboveMaximum_WhenUpdating_ThenBadRequestIsReturnedAndRecordIsUnchanged` | 400 and stored record unchanged |
 | `GivenUnknownIdentifier_WhenUpdating_ThenServerErrorResponseIsReturned` | 500 for missing |
 
 #### Delete (DELETE /Memories/{id})
@@ -239,6 +315,19 @@ public void TearDown()
 | Test | Description |
 |------|-------------|
 | `GivenUpdatedAndNeverUpdatedMemories_WhenGettingAll_ThenMostRecentlyUpdatedIsFirst` | Updated records sort first |
+
+#### MCP Protocol
+
+| Test | Description |
+|------|-------------|
+| `GivenAnUnauthenticatedProtocolClient_WhenConnecting_ThenTheServerChallengesIt` | Unauthenticated connection is rejected |
+| `GivenAnAuthenticatedProtocolClient_WhenListingTools_ThenAllMemoryToolsAreDiscovered` | Exact tool set discovery |
+| `GivenAnAuthenticatedProtocolClient_WhenListingTools_ThenAnnotationsAreUnchanged` | Read, idempotent and destructive hints preserved |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingWriteToolSchemas_ThenSummaryIsOptionalAndNullable` | `summary` in `memory_add` and `memory_update` schemas is a nullable string absent from `required` |
+| `GivenSummary_WhenAdding_ThenStructuredContentAndStoredRecordIncludeSummary` | Summary round-trips through `memory_add` and `memory_get` |
+| `GivenNoSummary_WhenAdding_ThenStructuredContentIncludesEmptySummary` | Explicit `null` summary stores and returns an empty string |
+| `GivenSummary_WhenUpdating_ThenStructuredContentIncludesTheReplacementSummary` | Summary is replaced on update |
+| `GivenStoredMemories_WhenGettingAll_ThenTheCompleteCollectionStillIncludesSummaries` | `memory_get_all` still returns the whole collection with summaries |
 
 ---
 
@@ -356,7 +445,7 @@ static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string con
 ### Integration Tests
 
 ```csharp
-// MemoriesApiIntegrationTests.cs
+// MemoriesApiTestBase.cs
 private async Task<HttpResponseMessage> CreateMemoryAsync(
     string content, string source, decimal confidence, string? id = null)
 {

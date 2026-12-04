@@ -12,6 +12,7 @@ using NuciLog.Core;
 using NUnit.Framework;
 
 using GptMemoryStore.DataAccess.DataObjects;
+using GptMemoryStore.Logging;
 using GptMemoryStore.Service;
 using GptMemoryStore.Service.Models;
 
@@ -26,7 +27,7 @@ namespace GptMemoryStore.UnitTests.Service
 
         public MemoryServiceTests()
         {
-            service = new(repositoryMock.Object, loggerMock.Object);
+            service = new(repositoryMock.Object, loggerMock.Object, new MemoryLimits());
         }
 
         [SetUp]
@@ -34,7 +35,7 @@ namespace GptMemoryStore.UnitTests.Service
         {
             repositoryMock = new();
             loggerMock = new();
-            service = new(repositoryMock.Object, loggerMock.Object);
+            service = new(repositoryMock.Object, loggerMock.Object, new MemoryLimits());
         }
 
         [Test]
@@ -48,11 +49,55 @@ namespace GptMemoryStore.UnitTests.Service
                 repository => repository.Add(It.Is<GptMemoryDataObject>(dataObject =>
                     Equals(dataObject.Id, memory.Id) &&
                     Equals(dataObject.Content, memory.Content) &&
+                    Equals(dataObject.Summary, string.Empty) &&
                     Equals(dataObject.Source, memory.Source) &&
                     Equals(dataObject.Confidence, memory.Confidence) &&
                     Equals(dataObject.CreatedTimestamp, "2012-09-05T10:30:00.0000000+00:00") &&
                     Equals(dataObject.UpdatedTimestamp, null))),
                 Times.Once);
+        }
+
+        [Test]
+        public void GivenMemoryWithoutSummary_WhenCreating_ThenDataObjectSummaryIsEmpty()
+        {
+            service.Create(BuildTestMemory());
+
+            repositoryMock.Verify(
+                repository => repository.Add(It.Is<GptMemoryDataObject>(dataObject =>
+                    Equals(dataObject.Summary, string.Empty))),
+                Times.Once);
+        }
+
+        [Test]
+        public void GivenMemoryWithSummary_WhenMappingToDataObject_ThenSummaryRoundTrips()
+        {
+            GptMemory memory = BuildTestMemory();
+            memory.Summary = "Likes the sun";
+
+            service.Create(memory);
+
+            repositoryMock.Verify(
+                repository => repository.Add(It.Is<GptMemoryDataObject>(dataObject =>
+                    Equals(dataObject.Summary, memory.Summary))),
+                Times.Once);
+
+            GptMemoryDataObject persistedDataObject = BuildTestDataObject();
+            persistedDataObject.Summary = memory.Summary;
+            repositoryMock.Setup(repository => repository.Get(persistedDataObject.Id)).Returns(persistedDataObject);
+
+            Assert.That(service.Get(persistedDataObject.Id).Summary, Is.EqualTo(memory.Summary));
+        }
+
+        [Test]
+        public void GivenLegacyDataObjectWithoutSummary_WhenMappingToServiceModel_ThenSummaryIsEmpty()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject();
+            dataObject.Summary = null!;
+            repositoryMock.Setup(repository => repository.Get(dataObject.Id)).Returns(dataObject);
+
+            GptMemory result = service.Get(dataObject.Id);
+
+            Assert.That(result.Summary, Is.Empty);
         }
 
         [Test]
@@ -227,6 +272,7 @@ namespace GptMemoryStore.UnitTests.Service
             {
                 Assert.That(result.Id, Is.EqualTo(dataObject.Id));
                 Assert.That(result.Content, Is.EqualTo(dataObject.Content));
+                Assert.That(result.Summary, Is.EqualTo(string.Empty));
                 Assert.That(result.Source, Is.EqualTo(dataObject.Source));
                 Assert.That(result.Confidence, Is.EqualTo(dataObject.Confidence));
                 Assert.That(
@@ -384,6 +430,128 @@ namespace GptMemoryStore.UnitTests.Service
         }
 
         [Test]
+        public void GivenCustomLimits_WhenCreatingContentAboveTheConfiguredLimit_ThenArgumentExceptionIsThrownAndRepositoryIsNotCalled()
+        {
+            service = new(repositoryMock.Object, loggerMock.Object, new MemoryLimits { MaxContentLength = 100 });
+
+            GptMemory memory = BuildTestMemory();
+            memory.Content = new string('c', 101);
+
+            Assert.That(() => service.Create(memory), Throws.ArgumentException);
+            repositoryMock.Verify(repository => repository.Add(It.IsAny<GptMemoryDataObject>()), Times.Never);
+            repositoryMock.Verify(repository => repository.SaveChanges(), Times.Never);
+        }
+
+        [Test]
+        public void GivenCustomLimits_WhenCreatingSummaryAboveTheConfiguredLimit_ThenArgumentExceptionIsThrownAndRepositoryIsNotCalled()
+        {
+            service = new(repositoryMock.Object, loggerMock.Object, new MemoryLimits { MaxSummaryLength = 100 });
+
+            GptMemory memory = BuildTestMemory();
+            memory.Summary = new string('s', 101);
+
+            Assert.That(() => service.Create(memory), Throws.ArgumentException);
+            repositoryMock.Verify(repository => repository.Add(It.IsAny<GptMemoryDataObject>()), Times.Never);
+            repositoryMock.Verify(repository => repository.SaveChanges(), Times.Never);
+        }
+
+        [TestCase(101, 0)]
+        [TestCase(0, 101)]
+        public void GivenInvalidContentOrSummary_WhenUpdating_ThenArgumentExceptionIsThrownAndUpdateIsNotCalled(
+            int contentLength,
+            int summaryLength)
+        {
+            service = new(repositoryMock.Object, loggerMock.Object, new MemoryLimits { MaxContentLength = 100, MaxSummaryLength = 100 });
+
+            GptMemory memory = BuildTestMemory();
+            memory.Content = new string('c', contentLength);
+            memory.Summary = new string('s', summaryLength);
+
+            Assert.That(() => service.Update(memory), Throws.ArgumentException);
+            repositoryMock.Verify(repository => repository.Get(It.IsAny<string>()), Times.Never);
+            repositoryMock.Verify(repository => repository.Update(It.IsAny<GptMemoryDataObject>()), Times.Never);
+            repositoryMock.Verify(repository => repository.SaveChanges(), Times.Never);
+        }
+
+        [Test]
+        public void GivenExistingRepositoryFailure_WhenCreating_ThenExceptionPropagatesUnchanged()
+        {
+            InvalidOperationException failure = new("repository failure");
+            repositoryMock
+                .Setup(repository => repository.Add(It.IsAny<GptMemoryDataObject>()))
+                .Throws(failure);
+
+            bool wasThrown = false;
+            try
+            {
+                service.Create(BuildTestMemory());
+            }
+            catch (InvalidOperationException exception)
+            {
+                wasThrown = true;
+                Assert.That(exception, Is.SameAs(failure));
+            }
+
+            Assert.That(wasThrown, Is.True);
+        }
+
+        [Test]
+        public void GivenExistingRepositoryFailure_WhenUpdating_ThenExceptionPropagatesUnchanged()
+        {
+            GptMemoryDataObject existingDataObject = BuildTestDataObject();
+            repositoryMock.Setup(repository => repository.Get(existingDataObject.Id)).Returns(existingDataObject);
+
+            InvalidOperationException failure = new("repository failure");
+            repositoryMock
+                .Setup(repository => repository.Update(It.IsAny<GptMemoryDataObject>()))
+                .Throws(failure);
+
+            GptMemory memory = BuildTestMemory();
+            memory.Id = existingDataObject.Id;
+
+            bool wasThrown = false;
+            try
+            {
+                service.Update(memory);
+            }
+            catch (InvalidOperationException exception)
+            {
+                wasThrown = true;
+                Assert.That(exception, Is.SameAs(failure));
+            }
+
+            Assert.That(wasThrown, Is.True);
+        }
+
+        [Test]
+        public void GivenValidMemory_WhenCreating_ThenLogsMetadataWithoutTextValues()
+        {
+            GptMemory memory = BuildTestMemory();
+            memory.Content = "Sensitive content";
+            memory.Summary = "Sensitive summary";
+
+            service.Create(memory);
+
+            VerifyOperationLogged(nameof(GptMemoryStoreOperation.CreateMemory), memory);
+        }
+
+        [Test]
+        public void GivenValidMemory_WhenUpdating_ThenLogsMetadataWithoutTextValues()
+        {
+            GptMemoryDataObject existingDataObject = BuildTestDataObject();
+            repositoryMock.Setup(repository => repository.Get(existingDataObject.Id)).Returns(existingDataObject);
+
+            GptMemory memory = BuildTestMemory();
+            memory.Id = existingDataObject.Id;
+            memory.Content = "Sensitive content";
+            memory.Summary = "Sensitive summary";
+
+            service.Update(memory);
+
+            VerifyOperationLogged(nameof(GptMemoryStoreOperation.UpdateMemory), memory);
+        }
+
+        [Test]
         public void GivenValidId_WhenDeleting_ThenRepositoryRemoveIsCalledWithCorrectId()
         {
             service.Delete("test-memory-id");
@@ -423,6 +591,22 @@ namespace GptMemoryStore.UnitTests.Service
                 () => service.Delete("test-memory-id"),
                 Throws.TypeOf<InvalidOperationException>());
         }
+
+        private void VerifyOperationLogged(string operationName, GptMemory memory)
+            => loggerMock.Verify(
+                logger => logger.Info(
+                    It.Is<Operation>(operation => operation.Name == operationName),
+                    It.Is<OperationStatus>(status => status.Name == nameof(OperationStatus.Started)),
+                    It.Is<IEnumerable<LogInfo>>(logInfos => logInfos.Any(
+                        logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.Id) &&
+                            logInfo.Value == memory.Id)),
+                    It.Is<LogInfo[]>(logInfos =>
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.ContentLength) && logInfo.Value == memory.Content.Length.ToString()) &&
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.SummaryLength) && logInfo.Value == memory.Summary.Length.ToString()) &&
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.Source) && logInfo.Value == memory.Source) &&
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.Confidence)) &&
+                        logInfos.All(logInfo => logInfo.Value != memory.Content && logInfo.Value != memory.Summary))),
+                Times.Once);
 
         private static GptMemory BuildTestMemory() => new()
         {

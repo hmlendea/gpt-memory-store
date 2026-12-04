@@ -56,9 +56,11 @@ All tools return structured content. Read tools are idempotent; update and delet
 |------|--------|------------|-------|--------|
 | `memory_get_all` | Read | Yes | none | Complete collection, ordered by updated then created timestamp descending, with `count` |
 | `memory_get` | Read | Yes | `id` | Single memory record |
-| `memory_add` | Write | No | `content`, `source`, `confidence` | Created record including generated `id` |
-| `memory_update` | Write | Yes | `id`, `content`, `source`, `confidence` | Updated record; creation timestamp preserved |
+| `memory_add` | Write | No | `content`, `source`, `confidence`, optional `summary` | Created record including generated `id` |
+| `memory_update` | Write | Yes | `id`, `content`, `source`, `confidence`, optional `summary` | Updated record; creation timestamp preserved |
 | `memory_delete` | Write | Yes | `id` | Confirmation with `id` and `deleted` |
+
+`summary` is optional on the write tools. Omitting it, or passing `null`, stores an empty summary; passing a replacement summary on `memory_update` replaces the stored value.
 
 ### Record Result Shape
 
@@ -68,6 +70,7 @@ All tools return structured content. Read tools are idempotent; update and delet
   "createdDateTime": "2012-09-05T10:30:00.0000000+00:00",
   "updatedDateTime": null,
   "content": "Solaire of Astora enjoys Dark Souls.",
+  "summary": "Solaire enjoys Dark Souls.",
   "source": "An explicit user request.",
   "confidence": 0.613
 }
@@ -77,6 +80,8 @@ All tools return structured content. Read tools are idempotent; update and delet
 
 - `confidence` must be between `0` and `1`.
 - `id` must be non-blank where required.
+- `content` and `summary` must not exceed the configured limits; the tools reject over-limit values before any service call.
+- All limits come from the `limitsSettings` configuration section, are validated at startup, and require a restart to change. The defaults are `maxContentLength` = `20000` and `maxSummaryLength` = `512`.
 - Validation errors surface as protocol errors and never trigger service calls.
 
 ## Error Behaviour

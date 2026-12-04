@@ -193,7 +193,7 @@ Boundary rules:
 
 ## 💾 Data Architecture
 
-`GptMemory` is the domain representation used by the service and read responses. `GptMemoryDataObject` is the persistence representation used by NuciDAL. The mapping serialises timestamps in an explicit round-trip date-time format, retaining a nullable updated timestamp. Creation assigns a generated GUID string and current local timestamp through the domain-model defaults; revision obtains the existing record to retain its creation timestamp, while the controller supplies the current local revision timestamp.
+`GptMemory` is the domain representation used by the service and read responses. `GptMemoryDataObject` is the persistence representation used by NuciDAL. The mapping serialises timestamps in an explicit round-trip date-time format, retaining a nullable updated timestamp, and normalises a missing summary to an empty string. Creation assigns a generated GUID string and current local timestamp through the domain-model defaults; revision obtains the existing record to retain its creation timestamp, while the controller supplies the current local revision timestamp. The service validates content and summary lengths against the configured limits before persisting; the checks are write-time only, so lowering a limit never makes stored records unreadable.
 
 The application creates a missing store directory and an empty JSON array during startup. It owns neither file retention nor migration; those remain deployment responsibilities and no schema-version mechanism is implemented.
 
@@ -211,7 +211,7 @@ flowchart LR
 
 | Data or Store | Owner | Representation and Storage | Lifecycle or Consistency |
 |---------------|-------|----------------------------|--------------------------|
-| `GptMemory` | Application service | In-memory domain model with identifier, timestamps, content, source, and decimal confidence | Created with default identifier and creation time; revision preserves creation time |
+| `GptMemory` | Application service | In-memory domain model with identifier, timestamps, content, summary, source, and decimal confidence | Created with default identifier and creation time; revision preserves creation time |
 | `GptMemoryDataObject` | Persistence boundary | NuciDAL entity with string timestamps in the configured JSON file | Written on each create, revise, or delete through `SaveChanges` |
 | Memory-store file | Deployment environment | JSON array at `dataStoreSettings.memoryStorePath` | Initialised when absent; retained until deleted or replaced externally |
 | MCP token claims | Authentication middleware | Process memory during request validation; never persisted by this application | Request lifetime |

@@ -52,6 +52,7 @@ GPT Memory Store is an ASP.NET Core REST API that persists shared memories for G
 - Persist records without a database by using a configurable JSON store.
 - Initialise an absent store and its parent directory during application startup.
 - Retrieve memories ordered by their latest revision or creation time.
+- Store an optional summary alongside each memory and expose it through both the REST API and the MCP tools.
 - Protect every memory endpoint with a shared API key.
 - Expose an optional OAuth-protected MCP endpoint for ChatGPT and other MCP clients.
 - Record structured lifecycle events for memory operations.
@@ -72,6 +73,7 @@ curl --request POST \
   --header "Content-Type: application/json" \
   --data '{
     "content": "The user prefers concise technical responses.",
+    "summary": "Prefers concise responses.",
     "source": "profile-sync",
     "confidence": 0.95
   }'
@@ -81,18 +83,21 @@ The API exposes the subsequent operations:
 
 | Method | Route | Request | Result |
 |--------|-------|---------|--------|
-| `POST` | `/Memories` | JSON body containing `content`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp |
+| `POST` | `/Memories` | JSON body containing `content`, optional `summary`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp |
 | `GET` | `/Memories` | None | Returns `memories` and `count`; records are ordered by revision time, then creation time |
-| `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `source`, and `confidence` |
-| `PUT` | `/Memories` | JSON body containing `id`, `content`, `source`, and `confidence` | Preserves the creation timestamp and assigns the current revision time |
+| `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `summary`, `source`, and `confidence` |
+| `PUT` | `/Memories` | JSON body containing `id`, `content`, optional `summary`, `source`, and `confidence` | Preserves the creation timestamp and assigns the current revision time |
 | `DELETE` | `/Memories/{id}` | Memory identifier in the route | Deletes the corresponding record |
 
 Write operations return the standard NuciAPI success response. The `POST` request model accepts an `id` property, but the controller intentionally ignores it and generates a new identifier.
+
+The optional MCP tools expose the same summaries: `memory_add` and `memory_update` accept an optional `summary`, and every returned record includes it. See the [MCP Interface Reference](docs/mcp.md).
 
 ## ⚠️ Known Limitations
 
 - Records reside in one local JSON file; deployments require durable, writable storage for persistence across application replacements.
 - `POST /Memories` does not return the generated memory identifier. Retrieve the collection after creation to obtain it.
+- Size, page, batch and search ceilings are configurable through `limitsSettings` and validated at startup; invalid values prevent the application from starting.
 - The collection endpoint has no pagination or filtering parameters.
 
 ## 📦 Installation
@@ -116,7 +121,7 @@ The application binds its settings during startup through the standard ASP.NET C
 
 | File | Scope | Purpose |
 |------|-------|---------|
-| `GptMemoryStore/appsettings.json` | Application | Defines authorisation, JSON persistence, and file logging settings |
+| `GptMemoryStore/appsettings.json` | Application | Defines authorisation, JSON persistence, limits, and file logging settings |
 
 ### Settings
 
@@ -130,6 +135,19 @@ The subsequent settings are recognised:
 | `mcpSettings` | `requiredScope` | `string` | `memories` | When MCP is enabled | Required token scope for MCP access |
 | `securitySettings` | `apiKey` | `string` | No usable default | Yes | Shared secret presented by REST clients through the `Authorization` header |
 | `dataStoreSettings` | `memoryStorePath` | `string` | `Data/memories.json` | Yes | JSON memory-store path, relative to the application working directory when not absolute |
+| `limitsSettings` | `maxContentLength` | `integer` | `20000` | No | Maximum content length accepted on writes |
+| `limitsSettings` | `maxSummaryLength` | `integer` | `512` | No | Maximum summary length accepted on writes |
+| `limitsSettings` | `maxResponseCharacters` | `integer` | `24000` | No | Maximum response character budget |
+| `limitsSettings` | `maxFullMemoryPageCharacters` | `integer` | `21000` | No | Full-memory page character budget |
+| `limitsSettings` | `maxSummaryPageCharacters` | `integer` | `9000` | No | Summary page character budget |
+| `limitsSettings` | `recordMetadataReserveCharacters` | `integer` | `256` | No | Per-record metadata reserve for page budgeting |
+| `limitsSettings` | `maxTagsPerMemory` | `integer` | `20` | No | Maximum tags per memory |
+| `limitsSettings` | `maxTagLength` | `integer` | `64` | No | Maximum tag length |
+| `limitsSettings` | `defaultPageSize` | `integer` | `50` | No | Default collection page size |
+| `limitsSettings` | `maxPageSize` | `integer` | `200` | No | Maximum collection page size |
+| `limitsSettings` | `maxBatchIdentifiers` | `integer` | `100` | No | Maximum batch identifiers |
+| `limitsSettings` | `maxSearchPatternLength` | `integer` | `256` | No | Maximum search pattern length |
+| `limitsSettings` | `searchTimeoutMilliseconds` | `integer` | `200` | No | Regex match timeout |
 | `nuciLoggerSettings` | `logFilePath` | `string` | `logfile.log` | When file output is active | Structured log destination, relative to the application working directory when not absolute |
 | `nuciLoggerSettings` | `isFileOutputEnabled` | `boolean` | `true` | Yes | Activates or deactivates file log output |
 
@@ -141,7 +159,7 @@ Configuration is bound to singleton settings during startup. Restart the applica
 
 ### Secret Management
 
-The committed configuration contains non-secret template values. Provide the genuine REST API key and OAuth provider settings through trusted configuration. ASP.NET Core environment configuration maps `SecuritySettings__ApiKey` to `securitySettings.apiKey`, and maps MCP values through `McpSettings__IsEnabled`, `McpSettings__Authority`, `McpSettings__Resource`, and `McpSettings__RequiredScope`.
+The committed configuration contains non-secret template values. Provide the genuine REST API key and OAuth provider settings through trusted configuration. ASP.NET Core environment configuration maps `SecuritySettings__ApiKey` to `securitySettings.apiKey`, maps MCP values through `McpSettings__IsEnabled`, `McpSettings__Authority`, `McpSettings__Resource`, and `McpSettings__RequiredScope`, and maps every ceiling through the `LimitsSettings__` prefix, for example `LimitsSettings__MaxSummaryLength`.
 
 ## 🧩 Compatibility
 
@@ -166,11 +184,11 @@ See [PRIVACY.md](PRIVACY.md) for a complete description of data handling, storag
 
 | Data | Purpose | Storage | Retention | Optional |
 |------|---------|---------|-----------|----------|
-| Memory identifiers, timestamps, content, source, and confidence | Persistent memory operations | Configured JSON memory store | Until deleted through the API or from storage | No |
+| Memory identifiers, timestamps, content, summaries, source, and confidence | Persistent memory operations | Configured JSON memory store | Until deleted through the API or from storage | No |
 | Operation status and context | Diagnostics and operational records | Configured log file when file output is active | No retention policy is configured by this project | File output is optional |
 | OAuth token claims used for MCP authentication | Authorise MCP requests; tokens are validated by the application and not persisted by it | Process memory only | Request lifetime | Required only when MCP is enabled |
 
-Structured log context can include memory identifiers, content, source, confidence, and collection counts. Do not store sensitive personal data unless the deployment protects both the memory store and logs appropriately.- The configured OAuth authority receives authentication requests according to its own policy. GPT Memory Store validates tokens as a resource server and does not issue tokens or persist token claims.
+Structured log context can include memory identifiers, content, source, confidence, and collection counts. Memory summaries are never written to logs; create and update operations record only their lengths. Do not store sensitive personal data unless the deployment protects both the memory store and logs appropriately.- The configured OAuth authority receives authentication requests according to its own policy. GPT Memory Store validates tokens as a resource server and does not issue tokens or persist token claims.
 ### Data Locations
 
 | Platform or Scope | Location | Contents |
@@ -259,7 +277,7 @@ The solution separates the ASP.NET Core service from its NUnit test project. Wit
 | Directory | Purpose |
 |-----------|---------|
 | `GptMemoryStore/Api` | Controllers and HTTP request/response contracts |
-| `GptMemoryStore/Configuration` | Strongly typed MCP, persistence and security settings |
+| `GptMemoryStore/Configuration` | Strongly typed MCP, persistence, limits and security settings |
 | `GptMemoryStore/Mcp` | MCP tools, transport registration and OAuth resource protection |
 | `GptMemoryStore/DataAccess` | File-persistence data objects |
 | `GptMemoryStore/Service` | Memory operations, domain models, and mappings |
