@@ -67,6 +67,27 @@ namespace GptMemoryStore.UnitTests.Api.Responses
         }
 
         [Test]
+        public void GivenMemoryWithSummary_WhenConstructingResponse_ThenSummaryIsMapped()
+        {
+            GptMemory memory = BuildTestMemory();
+            memory.Summary = "Prefers concise responses.";
+
+            GetMemoryResponse response = new(memory);
+
+            Assert.That(response.Summary, Is.EqualTo("Prefers concise responses."));
+        }
+
+        [Test]
+        public void GivenMemoryWithoutSummary_WhenConstructingResponse_ThenSummaryIsEmpty()
+        {
+            GptMemory memory = BuildTestMemory();
+
+            GetMemoryResponse response = new(memory);
+
+            Assert.That(response.Summary, Is.Empty);
+        }
+
+        [Test]
         public void GivenMemory_WhenConstructing_ThenSourceIsSet()
         {
             GptMemory memory = BuildTestMemory();

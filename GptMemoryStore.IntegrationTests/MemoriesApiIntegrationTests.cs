@@ -15,67 +15,8 @@ using NUnit.Framework;
 namespace GptMemoryStore.IntegrationTests
 {
     [TestFixture]
-    public sealed class MemoriesApiIntegrationTests
+    public sealed class MemoriesApiIntegrationTests : MemoriesApiTestBase
     {
-        private string temporaryDirectory = string.Empty;
-        private IntegrationTestApplicationFactory? applicationFactory;
-        private HttpClient? client;
-
-        private static string ApiKey => "integration-test-api-key";
-
-        private static string JsonMediaType => "application/json";
-
-        private IntegrationTestApplicationFactory ApplicationFactory
-        {
-            get
-            {
-                if (applicationFactory is null)
-                {
-                    throw new InvalidOperationException("The applicationFactory field must be initialised by SetUp.");
-                }
-
-                return applicationFactory;
-            }
-        }
-
-        private HttpClient Client
-        {
-            get
-            {
-                if (client is null)
-                {
-                    throw new InvalidOperationException("The client field must be initialised by SetUp.");
-                }
-
-                return client;
-            }
-        }
-
-        [SetUp]
-        public void SetUp()
-        {
-            temporaryDirectory = Path.Combine(Path.GetTempPath(), $"gpt-memory-store-{Guid.NewGuid():N}");
-            string memoryStorePath = Path.Combine(temporaryDirectory, "nested", "memories.json");
-            applicationFactory = new(memoryStorePath, ApiKey);
-            WebApplicationFactoryClientOptions clientOptions = new()
-            {
-                BaseAddress = new("https://127.0.0.1")
-            };
-            client = applicationFactory.CreateClient(clientOptions);
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-            client?.Dispose();
-            applicationFactory?.Dispose();
-
-            if (Directory.Exists(temporaryDirectory))
-            {
-                Directory.Delete(temporaryDirectory, true);
-            }
-        }
-
         [Test]
         public void GivenMissingStore_WhenStartingApplication_ThenParentDirectoryAndEmptyStoreAreCreated()
         {
@@ -418,149 +359,80 @@ namespace GptMemoryStore.IntegrationTests
             await AssertResponseAsync(response, HttpStatusCode.OK);
         }
 
-        private Task<HttpResponseMessage> CreateMemoryAsync(
-            string content,
-            string source,
-            decimal confidence)
-            => CreateMemoryAsync(content, source, confidence, string.Empty);
-
-        private async Task<HttpResponseMessage> CreateMemoryAsync(
-            string content,
-            string source,
-            decimal confidence,
-            string identifier)
+        [Test]
+        public async Task GivenSummary_WhenCreatingAndGetting_ThenSummaryIsReturned()
         {
-            string requestJson = JsonSerializer.Serialize(new
-            {
-                id = identifier,
-                content,
-                source,
-                confidence
-            });
+            using HttpResponseMessage createResponse = await CreateMemoryAsync(
+                "Content",
+                "source",
+                0.9m,
+                "A short summary.",
+                string.Empty);
+            using JsonDocument document = await GetMemoriesDocumentAsync();
 
-            using HttpRequestMessage request = CreateRequest(HttpMethod.Post, "/Memories");
-            StringContent requestContent = new(requestJson, Encoding.UTF8, JsonMediaType);
-            request.Content = requestContent;
-            AddAuthorisation(request);
-
-            return await Client.SendAsync(request);
+            await AssertResponseAsync(createResponse, HttpStatusCode.OK);
+            Assert.That(document.RootElement.GetProperty("memories")[0].GetProperty("summary").GetString(), Is.EqualTo("A short summary."));
         }
 
-        private async Task<HttpResponseMessage> UpdateMemoryAsync(
-            string identifier,
-            string content,
-            string source,
-            decimal confidence)
+        [Test]
+        public async Task GivenNoSummary_WhenCreating_ThenSummaryIsEmpty()
         {
-            string requestJson = JsonSerializer.Serialize(new
-            {
-                id = identifier,
-                content,
-                source,
-                confidence
-            });
+            using HttpResponseMessage response = await CreateMemoryAsync("Content", "source", 0.9m);
+            using JsonDocument document = await GetMemoriesDocumentAsync();
 
-            using HttpRequestMessage request = CreateRequest(HttpMethod.Put, "/Memories");
-            StringContent requestContent = new(requestJson, Encoding.UTF8, JsonMediaType);
-            request.Content = requestContent;
-            AddAuthorisation(request);
-
-            return await Client.SendAsync(request);
+            await AssertResponseAsync(response, HttpStatusCode.OK);
+            Assert.That(document.RootElement.GetProperty("memories")[0].GetProperty("summary").GetString(), Is.Empty);
         }
 
-        private async Task<JsonDocument> GetMemoriesDocumentAsync()
+        [Test]
+        public async Task GivenSummaryAtDefaultMaximum_WhenCreating_ThenSuccessIsReturned()
         {
-            using HttpResponseMessage response = await SendAuthenticatedAsync(HttpMethod.Get, "/Memories");
-            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using HttpResponseMessage response = await CreateMemoryAsync("Content", "source", 0.9m, new string('s', 512), string.Empty);
 
-            return await ReadJsonAsync(response);
+            await AssertResponseAsync(response, HttpStatusCode.OK);
         }
 
-        private async Task<HttpResponseMessage> SendAuthenticatedAsync(
-            HttpMethod method,
-            string requestUri)
+        [Test]
+        public async Task GivenSummaryAboveDefaultMaximum_WhenCreating_ThenBadRequestIsReturned()
         {
-            using HttpRequestMessage request = CreateRequest(method, requestUri);
-            AddAuthorisation(request);
+            using HttpResponseMessage response = await CreateMemoryAsync("Content", "source", 0.9m, new string('s', 513), string.Empty);
 
-            return await Client.SendAsync(request);
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         }
 
-        private static HttpRequestMessage CreateRequest(HttpMethod method, string requestUri)
-            => new(method, requestUri);
-
-        private static void AddAuthorisation(HttpRequestMessage request)
-            => request.Headers.Authorization = new("Bearer", ApiKey);
-
-        private static string ReadRequiredString(JsonElement element, string propertyName)
+        [Test]
+        public async Task GivenContentAtDefaultMaximum_WhenCreating_ThenSuccessIsReturned()
         {
-            string value = element.GetProperty(propertyName).GetString()!;
-            Assert.That(value, Is.Not.Null.And.Not.Empty, $"The {propertyName} field must contain text.");
+            using HttpResponseMessage response = await CreateMemoryAsync(new string('c', 20000), "source", 0.9m);
 
-            if (value is null)
-            {
-                throw new InvalidDataException($"The JSON property '{propertyName}' must not be null.");
-            }
-
-            return value;
+            await AssertResponseAsync(response, HttpStatusCode.OK);
         }
 
-        private static void AssertUpdatedMemory(
-            JsonElement memory,
-            string identifier,
-            string createdDateTime)
+        [Test]
+        public async Task GivenContentAboveDefaultMaximum_WhenCreating_ThenBadRequestIsReturned()
         {
+            using HttpResponseMessage response = await CreateMemoryAsync(new string('c', 20001), "source", 0.9m);
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        }
+
+        [Test]
+        public async Task GivenSummaryAboveMaximum_WhenUpdating_ThenBadRequestIsReturnedAndRecordIsUnchanged()
+        {
+            using HttpResponseMessage createResponse = await CreateMemoryAsync("Original", "source", 0.9m, "Original summary.", string.Empty);
+            using JsonDocument initial = await GetMemoriesDocumentAsync();
+            string identifier = ReadRequiredString(initial.RootElement.GetProperty("memories")[0], "id");
+
+            using HttpResponseMessage updateResponse = await UpdateMemoryAsync(identifier, "Changed", "changed", 0.8m, new string('s', 513));
+            using JsonDocument current = await GetMemoriesDocumentAsync();
+            JsonElement memory = current.RootElement.GetProperty("memories")[0];
+
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(memory.GetProperty("id").GetString(), Is.EqualTo(identifier));
-                Assert.That(memory.GetProperty("createdDateTime").GetString(), Is.EqualTo(createdDateTime));
-                Assert.That(
-                    DateTimeOffset.TryParse(
-                        ReadRequiredString(memory, "updatedDateTime"),
-                        CultureInfo.InvariantCulture,
-                        DateTimeStyles.None,
-                        out _));
-                Assert.That(memory.GetProperty("content").GetString(), Is.EqualTo("Revised"));
-                Assert.That(memory.GetProperty("source").GetString(), Is.EqualTo("revised-source"));
-                Assert.That(memory.GetProperty("confidence").GetDecimal(), Is.EqualTo(0.9m));
+                Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(memory.GetProperty("content").GetString(), Is.EqualTo("Original"));
+                Assert.That(memory.GetProperty("summary").GetString(), Is.EqualTo("Original summary."));
             }
-        }
-
-        private static async Task AssertResponseAsync(
-            HttpResponseMessage response,
-            HttpStatusCode expectedStatusCode)
-        {
-            Assert.That(response.StatusCode, Is.EqualTo(expectedStatusCode));
-            string responseContent = await response.Content.ReadAsStringAsync();
-
-            if (Equals(expectedStatusCode, HttpStatusCode.MethodNotAllowed))
-            {
-                Assert.That(responseContent, Is.Empty);
-
-                return;
-            }
-
-            Assert.That(responseContent, Is.Not.Empty);
-
-            if (Equals(response.Content.Headers.ContentType?.MediaType, JsonMediaType) ||
-                Equals(response.Content.Headers.ContentType?.MediaType, "application/problem+json"))
-            {
-                using JsonDocument document = JsonDocument.Parse(responseContent);
-                Assert.That(document.RootElement.ValueKind, Is.EqualTo(JsonValueKind.Object));
-            }
-        }
-
-        private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response)
-        {
-            string responseContent = await response.Content.ReadAsStringAsync();
-            using JsonDocument responseDocument = JsonDocument.Parse(responseContent);
-
-            if (responseDocument.RootElement.TryGetProperty("content", out JsonElement contentElement))
-            {
-                return JsonDocument.Parse(contentElement.GetRawText());
-            }
-
-            return JsonDocument.Parse(responseContent);
         }
     }
 }

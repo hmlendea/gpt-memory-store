@@ -72,6 +72,7 @@ curl --request POST \
   --header "Content-Type: application/json" \
   --data '{
     "content": "The user prefers concise technical responses.",
+    "summary": "Prefers concise responses.",
     "source": "profile-sync",
     "confidence": 0.95
   }'
@@ -81,10 +82,10 @@ The API exposes the subsequent operations:
 
 | Method | Route | Request | Result |
 |--------|-------|---------|--------|
-| `POST` | `/Memories` | JSON body containing `content`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp |
+| `POST` | `/Memories` | JSON body containing `content`, optional `summary`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp |
 | `GET` | `/Memories` | None | Returns `memories` and `count`; records are ordered by revision time, then creation time |
-| `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `source`, and `confidence` |
-| `PUT` | `/Memories` | JSON body containing `id`, `content`, `source`, and `confidence` | Preserves the creation timestamp and assigns the current revision time |
+| `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `summary`, `source`, and `confidence` |
+| `PUT` | `/Memories` | JSON body containing `id`, `content`, optional `summary`, `source`, and `confidence` | Preserves the creation timestamp and assigns the current revision time |
 | `DELETE` | `/Memories/{id}` | Memory identifier in the route | Deletes the corresponding record |
 
 Write operations return the standard NuciAPI success response. The `POST` request model accepts an `id` property, but the controller intentionally ignores it and generates a new identifier.
@@ -180,11 +181,11 @@ See [PRIVACY.md](PRIVACY.md) for a complete description of data handling, storag
 
 | Data | Purpose | Storage | Retention | Optional |
 |------|---------|---------|-----------|----------|
-| Memory identifiers, timestamps, content, source, and confidence | Persistent memory operations | Configured JSON memory store | Until deleted through the API or from storage | No |
+| Memory identifiers, timestamps, content, summaries, source, and confidence | Persistent memory operations | Configured JSON memory store | Until deleted through the API or from storage | No |
 | Operation status and context | Diagnostics and operational records | Configured log file when file output is active | No retention policy is configured by this project | File output is optional |
 | OAuth token claims used for MCP authentication | Authorise MCP requests; tokens are validated by the application and not persisted by it | Process memory only | Request lifetime | Required only when MCP is enabled |
 
-Structured log context can include memory identifiers, content, source, confidence, and collection counts. Do not store sensitive personal data unless the deployment protects both the memory store and logs appropriately.- The configured OAuth authority receives authentication requests according to its own policy. GPT Memory Store validates tokens as a resource server and does not issue tokens or persist token claims.
+Structured log context can include memory identifiers, content, source, confidence, and collection counts. Memory summaries are never written to logs; create and update operations record only their lengths. Do not store sensitive personal data unless the deployment protects both the memory store and logs appropriately.- The configured OAuth authority receives authentication requests according to its own policy. GPT Memory Store validates tokens as a resource server and does not issue tokens or persist token claims.
 ### Data Locations
 
 | Platform or Scope | Location | Contents |

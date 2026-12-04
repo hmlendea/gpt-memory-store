@@ -17,9 +17,11 @@ This document describes the testing strategy, structure, and conventions for GPT
 
 ```
 GptMemoryStore.UnitTests/
-├── Api/Responses/
-│   ├── GetMemoryResponseTests.cs      # Single memory response DTO
-│   └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count)
+├── Api/
+│   ├── Requests/CreateMemoryRequestTests.cs # Dynamic request length validation guard
+│   └── Responses/
+│       ├── GetMemoryResponseTests.cs      # Single memory response DTO
+│       └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count)
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 └── Service/
@@ -81,7 +83,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 
 | Category | Tests |
 |----------|-------|
-| **Constructor** | Id set, CreatedDateTime formatted, UpdatedDateTime formatted (with value), UpdatedDateTime null handling, Content set, Source set, Confidence set, Confidence boundary values (0.0, 0.5, 1.0), Empty Content, Empty Source |
+| **Constructor** | Id set, CreatedDateTime formatted, UpdatedDateTime formatted (with value), UpdatedDateTime null handling, Content set, Summary set/default, Source set, Confidence set, Confidence boundary values (0.0, 0.5, 1.0), Empty Content, Empty Source |
 
 #### GetMemoriesResponseTests.cs
 
@@ -133,7 +135,10 @@ static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string con
 GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
-├── MemoriesApiIntegrationTests.cs          # All HTTP endpoint tests
+├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
+├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
+├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
+├── MemoriesApiLegacyStoreIntegrationTests.cs # Legacy summary compatibility
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
 
@@ -233,6 +238,15 @@ public void TearDown()
 | Test | Description |
 |------|-------------|
 | `GivenCustomLimitsInConfiguration_WhenStarting_ThenTheCustomValuesAreUsed` | Overridden `limitsSettings` values reach the resolved `MemoryLimits` snapshot |
+| `GivenOverriddenResponseBudgetsInConfiguration_WhenValidatingLimits_ThenTheRelationshipsAreRecomputed` | Invalid content/page relationship fails startup |
+
+#### Configured Limits and Legacy Compatibility
+
+| Test | Description |
+|------|-------------|
+| `GivenCustomSummaryAndContentLimitsInConfiguration_WhenCreatingBelowThem_ThenSuccessIsReturned` | Custom 50/20 character limits accept values at the boundary |
+| `GivenCustomSummaryAndContentLimitsInConfiguration_WhenCreatingAboveThem_ThenBadRequestIsReturned` | Custom limits reject over-limit values |
+| `GivenStoreSeededWithLegacyRecordWithoutSummary_WhenGettingAll_ThenRecordLoadsWithEmptySummary` | Records without a stored summary read back as empty |
 
 #### Authentication
 
@@ -252,6 +266,10 @@ public void TearDown()
 | `GivenClientSuppliedIdentifier_WhenCreating_ThenGeneratedIdentifierIsUsed` | Client ID ignored |
 | `GivenBoundaryConfidence_WhenCreating_ThenConfidenceIsPreserved` | 0, 0.5, 1.0 preserved |
 | `GivenEmptyTextFields_WhenCreating_ThenValuesArePersisted` | Empty strings allowed |
+| `GivenSummary_WhenCreatingAndGetting_ThenSummaryIsReturned` | Summary round-trips through HTTP |
+| `GivenNoSummary_WhenCreating_ThenSummaryIsEmpty` | Missing summary defaults to empty |
+| `GivenSummaryAtDefaultMaximum_WhenCreating_ThenSuccessIsReturned` / `GivenSummaryAboveDefaultMaximum_WhenCreating_ThenBadRequestIsReturned` | Summary boundary enforcement |
+| `GivenContentAtDefaultMaximum_WhenCreating_ThenSuccessIsReturned` / `GivenContentAboveDefaultMaximum_WhenCreating_ThenBadRequestIsReturned` | Content boundary enforcement |
 | `GivenMalformedJson_WhenCreating_ThenBadRequestIsReturned` | 400 Bad Request |
 | `GivenMissingRequestBody_WhenCreating_ThenUnsupportedMediaTypeIsReturned` | 415 Unsupported Media Type |
 
@@ -269,6 +287,7 @@ public void TearDown()
 | Test | Description |
 |------|-------------|
 | `GivenExistingMemory_WhenUpdating_ThenAllMutableFieldsAreRevised` | Content, Source, Confidence updated; CreatedDateTime preserved; UpdatedDateTime set |
+| `GivenSummaryAboveMaximum_WhenUpdating_ThenBadRequestIsReturnedAndRecordIsUnchanged` | 400 and stored record unchanged |
 | `GivenUnknownIdentifier_WhenUpdating_ThenServerErrorResponseIsReturned` | 500 for missing |
 
 #### Delete (DELETE /Memories/{id})
@@ -400,7 +419,7 @@ static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string con
 ### Integration Tests
 
 ```csharp
-// MemoriesApiIntegrationTests.cs
+// MemoriesApiTestBase.cs
 private async Task<HttpResponseMessage> CreateMemoryAsync(
     string content, string source, decimal confidence, string? id = null)
 {

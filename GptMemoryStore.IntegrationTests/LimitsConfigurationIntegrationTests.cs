@@ -27,6 +27,26 @@ namespace GptMemoryStore.IntegrationTests
         }
 
         [Test]
+        public void GivenOverriddenResponseBudgetsInConfiguration_WhenValidatingLimits_ThenTheRelationshipsAreRecomputed()
+        {
+            temporaryDirectory = Path.Combine(Path.GetTempPath(), $"gpt-memory-store-{Guid.NewGuid():N}");
+            string memoryStorePath = Path.Combine(temporaryDirectory, "memories.json");
+            Dictionary<string, string> settingsOverrides = new()
+            {
+                ["LimitsSettings:MaxContentLength"] = "21000"
+            };
+
+            using IntegrationTestApplicationFactory applicationFactory = new(
+                memoryStorePath,
+                "integration-test-api-key",
+                settingsOverrides);
+
+            Assert.That(
+                () => applicationFactory.CreateClient(new() { BaseAddress = new("https://127.0.0.1") }),
+                Throws.TypeOf<InvalidOperationException>());
+        }
+
+        [Test]
         public void GivenCustomLimitsInConfiguration_WhenStarting_ThenTheCustomValuesAreUsed()
         {
             temporaryDirectory = Path.Combine(Path.GetTempPath(), $"gpt-memory-store-{Guid.NewGuid():N}");

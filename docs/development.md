@@ -63,7 +63,10 @@ gpt-memory-store/
 │   ├── IntegrationTestApplicationFactory.cs
 │   ├── McpAuthenticationTests.cs
 │   ├── McpProtocolIntegrationTests.cs
+│   ├── MemoriesApiTestBase.cs
 │   ├── MemoriesApiIntegrationTests.cs
+│   ├── MemoriesApiLimitsIntegrationTests.cs
+│   ├── MemoriesApiLegacyStoreIntegrationTests.cs
 │   └── TestServerRemoteIpStartupFilter.cs
 ├── .github/workflows/dotnet.yml       # CI pipeline
 ├── .github/workflows/github-release.yml # Release packaging

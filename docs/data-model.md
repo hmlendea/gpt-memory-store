@@ -455,7 +455,7 @@ The explicit format `yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'fffffffK` is **stable**. Ch
 
 | Layer | Validation |
 |-------|------------|
-| Controller | Model binding (required fields, types) |
+| Controller | Model binding (required fields, types) and configured `Content`/`Summary` length checks that return `400` before the service is called |
 | Service | Configured write-time maximums for `Content` and `Summary`; values are rejected, never truncated |
 | Repository | None (NuciDAL serializes what it's given) |
 | Database | N/A (JSON file) |
