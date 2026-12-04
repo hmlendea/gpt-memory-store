@@ -77,19 +77,40 @@ namespace GptMemoryStore.ArchitectureTests
             Assert.That(violations, Is.Empty);
         }
 
-        [TestCase("[McpServerTool] public string Get(string id, string? summary = null) => id + summary;", 0)]
-        [TestCase("public string Get(string id, string? summary = null) => id + summary;", 1)]
-        [TestCase("[System.Obsolete] public string Get(string id, string? summary = null) => id + summary;", 1)]
-        public void GivenAMethodWithAnOptionalParameter_WhenCheckingConventions_ThenOnlyMcpServerToolsAreExempt(
+        [Test]
+        public void GivenARegularMethodWithAnOptionalParameter_WhenCheckingConventions_ThenTheViolationIsStillReported()
+        {
+            string source = "namespace GptMemoryStore { public sealed class Memory { " +
+                "public string Get(string id, string? summary = null) => id + summary; } }";
+            string[] violations = [.. CheckSource(source, "Memory.cs")
+                .Where(reason => reason.Contains("optional parameters", StringComparison.Ordinal))];
+
+            Assert.That(violations, Has.Length.EqualTo(1));
+        }
+
+        [Test]
+        public void GivenAMethodWithAnotherAttributeAndAnOptionalParameter_WhenCheckingConventions_ThenTheViolationIsReported()
+        {
+            string source = "namespace GptMemoryStore { public sealed class Memory { " +
+                "[System.Obsolete] public string Get(string id, string? summary = null) => id + summary; } }";
+            string[] violations = [.. CheckSource(source, "Memory.cs")
+                .Where(reason => reason.Contains("optional parameters", StringComparison.Ordinal))];
+
+            Assert.That(violations, Has.Length.EqualTo(1));
+        }
+
+        [TestCase("[McpServerTool] public string Get(ref string id, string? summary = null) => id + summary;", "ref parameters")]
+        [TestCase("[McpServerTool] public string Get(string id, string? summary = null) => summary ?? id;", "?? operator")]
+        public void GivenAnMcpServerToolMethodWithARefOrNullabilityViolation_WhenCheckingConventions_ThenThatViolationIsStillReported(
             string method,
-            int expectedCount)
+            string expectedReason)
         {
             string source = "using ModelContextProtocol.Server; namespace GptMemoryStore { public sealed class Memory { " +
                 method + " } }";
             string[] violations = [.. CheckSource(source, "Memory.cs")
-                .Where(reason => reason.Contains("optional parameters", StringComparison.Ordinal))];
+                .Where(reason => reason.Contains(expectedReason, StringComparison.Ordinal))];
 
-            Assert.That(violations, Has.Length.EqualTo(expectedCount));
+            Assert.That(violations, Has.Length.EqualTo(1));
         }
 
         private static IEnumerable<string> CheckSource(string source, string relativePath)
