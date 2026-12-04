@@ -25,7 +25,7 @@ GptMemoryStore.UnitTests/
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
-│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, serialisation contract
+│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, pagination, serialisation contract
 └── Service/
     ├── MemoryPaginationTests.cs       # Service page budgets and metadata
     └── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation
@@ -117,10 +117,11 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 
 | Category | Tests |
 |----------|-------|
-| **Read tools** | Empty collection, REST ordering and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
+| **Read tools** | Empty collection page and zero totals, service page order and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
+| **Paging** | Omitted pagination maps the first budget-safe page and metadata, `hasMore`/`nextPage` on continuation pages, last page has `nextPage = null`, default and custom maximum page size rejected before the service call, a seeded 49-record collection serialises within the response budget, concatenated pages return every record exactly once |
 | **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, confidence and identifier validation |
 | **Limits** | Default and custom summary limits, custom content limit, validation before any service call |
-| **Serialisation** | `id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence` camel-case contract |
+| **Serialisation** | Memory contract (`id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence`) and collection contract (`memories`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) camel-case contracts |
 
 ### Test Helpers
 
@@ -158,7 +159,7 @@ GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
-├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations and structured content
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
@@ -361,7 +362,15 @@ public void TearDown()
 | `GivenSummary_WhenAdding_ThenStructuredContentAndStoredRecordIncludeSummary` | Summary round-trips through `memory_add` and `memory_get` |
 | `GivenNoSummary_WhenAdding_ThenStructuredContentIncludesEmptySummary` | Explicit `null` summary stores and returns an empty string |
 | `GivenSummary_WhenUpdating_ThenStructuredContentIncludesTheReplacementSummary` | Summary is replaced on update |
-| `GivenStoredMemories_WhenGettingAll_ThenTheCompleteCollectionStillIncludesSummaries` | `memory_get_all` still returns the whole collection with summaries |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingGetAllSchema_ThenPaginationParametersAreOptionalNullableIntegers` | `memory_get_all` exposes `page` and `pageSize` as optional nullable integers |
+| `GivenOmittedPagination_WhenCallingGetAll_ThenTheFirstPageAndMetadataAreReturned` | Omitted pagination returns the first page with `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
+| `GivenMoreRecordsThanOnePage_WhenCallingGetAll_ThenHasMoreIsTrueAndNextPagePointsToTheNextPage` | Continuation metadata is present when the store exceeds one page |
+| `GivenLastPage_WhenCallingGetAll_ThenHasMoreIsFalseAndNextPageIsNull` | The final page ends the continuation |
+| `GivenEveryPage_WhenConcatenatingResults_ThenTheCompleteCollectionIsReturnedWithoutDuplicates` | Following `nextPage` reads every record exactly once |
+| `GivenTheSeededCollection_WhenSerialisingEveryPage_ThenTheResponseStaysWithinTheResponseBudget` | Structured content stays within `maxResponseCharacters` on every page |
+| `GivenPageSizeAboveConfiguredMaximum_WhenCallingGetAll_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
+| `GivenAnAuthenticatedProtocolClient_WhenCallingGetById_ThenTheSingleMemoryContractIsUnchanged` | `memory_get` keeps its non-paged record shape |
+| `GivenStoredMemories_WhenGettingAll_ThenTheFirstPageIncludesSummaries` | `memory_get_all` returns summaries in the paged result |
 
 ---
 

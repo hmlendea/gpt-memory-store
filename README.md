@@ -91,14 +91,14 @@ The API exposes the subsequent operations:
 
 Write operations return the standard NuciAPI success response. The `POST` request model accepts an `id` property, but the controller intentionally ignores it and generates a new identifier.
 
-The optional MCP tools expose the same summaries: `memory_add` and `memory_update` accept an optional `summary`, and every returned record includes it. See the [MCP Interface Reference](docs/mcp.md).
+The optional MCP tools expose the same summaries: `memory_add` and `memory_update` accept an optional `summary`, and every returned record includes it. `memory_get_all` accepts optional `page` and `pageSize` arguments and returns one budget-safe page with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; clients must keep requesting `nextPage` while `hasMore` is `true` to read the complete collection. See the [MCP Interface Reference](docs/mcp.md).
 
 ## ⚠️ Known Limitations
 
 - Records reside in one local JSON file; deployments require durable, writable storage for persistence across application replacements.
 - `POST /Memories` does not return the generated memory identifier. Retrieve the collection after creation to obtain it.
 - Size, page, batch and search ceilings are configurable through `limitsSettings` and validated at startup; invalid values prevent the application from starting.
-- The collection endpoint pages by a configurable character budget (`maxFullMemoryPageCharacters`/`maxResponseCharacters`) and record count (`defaultPageSize`/`maxPageSize`); follow `nextPage` while `hasMore` is `true`, because a single request never returns the whole store when it exceeds the budget. It has no filtering parameters.
+- The collection endpoint and the `memory_get_all` MCP tool page by a configurable character budget (`maxFullMemoryPageCharacters`/`maxResponseCharacters`) and record count (`defaultPageSize`/`maxPageSize`); follow `nextPage` while `hasMore` is `true`, because a single request never returns the whole store when it exceeds the budget. It has no filtering parameters.
 
 ## 📦 Installation
 

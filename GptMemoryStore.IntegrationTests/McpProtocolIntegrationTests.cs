@@ -19,6 +19,8 @@ using ModelContextProtocol.Protocol;
 
 using NUnit.Framework;
 
+using GptMemoryStore.Service;
+
 namespace GptMemoryStore.IntegrationTests
 {
     [TestFixture]
@@ -99,6 +101,7 @@ namespace GptMemoryStore.IntegrationTests
             {
                 Assert.That(FindTool(tools, "memory_get_all").ProtocolTool.Annotations, Is.Not.Null);
                 Assert.That(FindTool(tools, "memory_get_all").ProtocolTool.Annotations!.ReadOnlyHint, Is.True);
+                Assert.That(FindTool(tools, "memory_get_all").ProtocolTool.Annotations!.IdempotentHint, Is.True);
                 Assert.That(FindTool(tools, "memory_get").ProtocolTool.Annotations!.ReadOnlyHint, Is.True);
                 Assert.That(FindTool(tools, "memory_add").ProtocolTool.Annotations!.ReadOnlyHint, Is.Not.True);
                 Assert.That(FindTool(tools, "memory_add").ProtocolTool.Annotations!.IdempotentHint, Is.Not.True);
@@ -211,7 +214,170 @@ namespace GptMemoryStore.IntegrationTests
         }
 
         [Test]
-        public async Task GivenStoredMemories_WhenGettingAll_ThenTheCompleteCollectionStillIncludesSummaries()
+        public async Task GivenAnAuthenticatedProtocolClient_WhenInspectingGetAllSchema_ThenPaginationParametersAreOptionalNullableIntegers()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            IList<McpClientTool> tools = await mcpClient.ListToolsAsync();
+            JsonElement schema = FindTool(tools, "memory_get_all").ProtocolTool.InputSchema;
+            JsonElement properties = schema.GetProperty("properties");
+            string[] parameters = ["page", "pageSize"];
+
+            using (Assert.EnterMultipleScope())
+            {
+                foreach (string parameter in parameters)
+                {
+                    Assert.That(properties.TryGetProperty(parameter, out JsonElement property), Is.True);
+                    Assert.That(
+                        property.GetProperty("type").EnumerateArray().Select(item => item.GetString()),
+                        Is.EqualTo(["integer", "null"]));
+
+                    bool isRequired = schema.TryGetProperty("required", out JsonElement required) &&
+                        required.EnumerateArray().Select(item => item.GetString()).Contains(parameter);
+                    Assert.That(isRequired, Is.False);
+                }
+            }
+        }
+
+        [Test]
+        public async Task GivenOmittedPagination_WhenCallingGetAll_ThenTheFirstPageAndMetadataAreReturned()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            await AddMemoryAsync(mcpClient, "First content.", "First summary.");
+            await AddMemoryAsync(mcpClient, "Second content.", "Second summary.");
+
+            CallToolResult all = await mcpClient.CallToolAsync("memory_get_all", null);
+            JsonElement structured = all.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(all.IsError, Is.Not.True);
+                Assert.That(structured.GetProperty("count").GetInt32(), Is.EqualTo(2));
+                Assert.That(structured.GetProperty("page").GetInt32(), Is.EqualTo(1));
+                Assert.That(structured.GetProperty("pageSize").GetInt32(), Is.EqualTo(50));
+                Assert.That(structured.GetProperty("totalCount").GetInt32(), Is.EqualTo(2));
+                Assert.That(structured.GetProperty("totalPages").GetInt32(), Is.EqualTo(1));
+                Assert.That(structured.GetProperty("hasMore").GetBoolean(), Is.False);
+                Assert.That(structured.GetProperty("nextPage").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            }
+        }
+
+        [Test]
+        public async Task GivenMoreRecordsThanOnePage_WhenCallingGetAll_ThenHasMoreIsTrueAndNextPagePointsToTheNextPage()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            List<string> identifiers = await AddLargeMemoryCollectionAsync(mcpClient);
+
+            CallToolResult all = await mcpClient.CallToolAsync("memory_get_all", null);
+            JsonElement structured = all.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(structured.GetProperty("page").GetInt32(), Is.EqualTo(1));
+                Assert.That(structured.GetProperty("totalCount").GetInt32(), Is.EqualTo(identifiers.Count));
+                Assert.That(structured.GetProperty("count").GetInt32(), Is.LessThan(identifiers.Count));
+                Assert.That(structured.GetProperty("hasMore").GetBoolean(), Is.True);
+                Assert.That(structured.GetProperty("nextPage").GetInt32(), Is.EqualTo(2));
+            }
+        }
+
+        [Test]
+        public async Task GivenLastPage_WhenCallingGetAll_ThenHasMoreIsFalseAndNextPageIsNull()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            List<string> identifiers = await AddLargeMemoryCollectionAsync(mcpClient);
+
+            CallToolResult firstPage = await mcpClient.CallToolAsync("memory_get_all", null);
+            int totalPages = firstPage.StructuredContent!.Value.GetProperty("totalPages").GetInt32();
+
+            CallToolResult lastPage = await mcpClient.CallToolAsync(
+                "memory_get_all",
+                new Dictionary<string, object?> { ["page"] = totalPages });
+            JsonElement structured = lastPage.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(structured.GetProperty("page").GetInt32(), Is.EqualTo(totalPages));
+                Assert.That(structured.GetProperty("totalCount").GetInt32(), Is.EqualTo(identifiers.Count));
+                Assert.That(structured.GetProperty("hasMore").GetBoolean(), Is.False);
+                Assert.That(structured.GetProperty("nextPage").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            }
+        }
+
+        [Test]
+        public async Task GivenEveryPage_WhenConcatenatingResults_ThenTheCompleteCollectionIsReturnedWithoutDuplicates()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            List<string> expectedIdentifiers = await AddLargeMemoryCollectionAsync(mcpClient);
+
+            List<string> actualIdentifiers = [];
+            int page = 1;
+            bool hasMore;
+
+            do
+            {
+                CallToolResult result = await mcpClient.CallToolAsync(
+                    "memory_get_all",
+                    new Dictionary<string, object?> { ["page"] = page });
+                JsonElement structured = result.StructuredContent!.Value;
+                actualIdentifiers.AddRange(structured
+                    .GetProperty("memories")
+                    .EnumerateArray()
+                    .Select(memory => memory.GetProperty("id").GetString()!));
+                hasMore = structured.GetProperty("hasMore").GetBoolean();
+                page++;
+            }
+            while (hasMore);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(actualIdentifiers, Has.Count.EqualTo(expectedIdentifiers.Count));
+                Assert.That(actualIdentifiers.Distinct().Count(), Is.EqualTo(expectedIdentifiers.Count));
+                Assert.That(actualIdentifiers, Is.EquivalentTo(expectedIdentifiers));
+            }
+        }
+
+        [Test]
+        public async Task GivenTheSeededCollection_WhenSerialisingEveryPage_ThenTheResponseStaysWithinTheResponseBudget()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            await AddLargeMemoryCollectionAsync(mcpClient);
+
+            int page = 1;
+            bool hasMore;
+
+            do
+            {
+                CallToolResult result = await mcpClient.CallToolAsync(
+                    "memory_get_all",
+                    new Dictionary<string, object?> { ["page"] = page });
+                string serialised = result.StructuredContent!.Value.GetRawText();
+
+                Assert.That(
+                    serialised.Length,
+                    Is.LessThanOrEqualTo(new MemoryLimits().MaxResponseCharacters),
+                    $"Page {page} serialises above the maximum response size.");
+
+                hasMore = result.StructuredContent!.Value.GetProperty("hasMore").GetBoolean();
+                page++;
+            }
+            while (hasMore);
+        }
+
+        [Test]
+        public async Task GivenPageSizeAboveConfiguredMaximum_WhenCallingGetAll_ThenTheToolFails()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_all",
+                new Dictionary<string, object?> { ["pageSize"] = 201 });
+
+            Assert.That(result.IsError, Is.True);
+        }
+
+        [Test]
+        public async Task GivenStoredMemories_WhenGettingAll_ThenTheFirstPageIncludesSummaries()
         {
             await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
             await AddMemoryAsync(mcpClient, "First content.", "First summary.");
@@ -229,6 +395,42 @@ namespace GptMemoryStore.IntegrationTests
                     memories.EnumerateArray().Select(memory => memory.GetProperty("summary").GetString()),
                     Is.EquivalentTo(["First summary.", "Second summary."]));
             }
+        }
+
+        [Test]
+        public async Task GivenAnAuthenticatedProtocolClient_WhenCallingGetById_ThenTheSingleMemoryContractIsUnchanged()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string id = await AddMemoryAsync(mcpClient, "Content.", "Summary.");
+
+            CallToolResult retrieved = await mcpClient.CallToolAsync(
+                "memory_get",
+                new Dictionary<string, object?> { ["id"] = id });
+            JsonElement structured = retrieved.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(structured.GetProperty("id").GetString(), Is.EqualTo(id));
+                Assert.That(structured.GetProperty("content").GetString(), Is.EqualTo("Content."));
+                Assert.That(structured.GetProperty("summary").GetString(), Is.EqualTo("Summary."));
+                Assert.That(structured.GetProperty("source").GetString(), Is.EqualTo("An explicit user request."));
+                Assert.That(structured.GetProperty("confidence").GetDecimal(), Is.EqualTo(0.613m));
+                Assert.That(structured.TryGetProperty("page", out _), Is.False);
+                Assert.That(structured.TryGetProperty("hasMore", out _), Is.False);
+            }
+        }
+
+        private static async Task<List<string>> AddLargeMemoryCollectionAsync(McpClient mcpClient)
+        {
+            List<string> identifiers = [];
+            string content = new('c', 1000);
+
+            for (int index = 0; index < 22; index++)
+            {
+                identifiers.Add(await AddMemoryAsync(mcpClient, content, $"Summary {index}."));
+            }
+
+            return identifiers;
         }
 
         private async Task<McpClient> CreateAuthenticatedClientAsync()
