@@ -19,6 +19,7 @@ namespace GptMemoryStore.Service
         MemoryLimits memoryLimits) : IMemoryService
     {
         private readonly MemoryPageBudget memoryPageBudget = new(memoryLimits);
+        private readonly MemorySummaryPageBudget memorySummaryPageBudget = new(memoryLimits);
         public void Create(GptMemory memory)
         {
             MemoryValidation.ValidateContent(memory.Content, memoryLimits);
@@ -176,6 +177,73 @@ namespace GptMemoryStore.Service
             {
                 logger.Error(
                     GptMemoryStoreOperation.GetMemories,
+                    OperationStatus.Failure,
+                    logInfos);
+
+                throw;
+            }
+        }
+
+        public PagedResult<GptMemorySummary> GetSummaries(int page, int pageSize)
+        {
+            if (page < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(page), page, "The page number must be at least 1.");
+            }
+
+            if (pageSize < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(pageSize), pageSize, "The page size must be at least 1.");
+            }
+
+            if (pageSize > memoryLimits.MaxPageSize)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(pageSize),
+                    pageSize,
+                    $"The page size must not exceed {memoryLimits.MaxPageSize}.");
+            }
+
+            IEnumerable<LogInfo> logInfos =
+            [
+                new LogInfo(GptMemoryStoreLogInfoKey.Page, page),
+                new LogInfo(GptMemoryStoreLogInfoKey.PageSize, pageSize)
+            ];
+
+            logger.Info(
+                GptMemoryStoreOperation.GetMemorySummaries,
+                OperationStatus.Started,
+                logInfos,
+                new LogInfo(GptMemoryStoreLogInfoKey.MaxSummaryPageCharacters, memoryLimits.MaxSummaryPageCharacters));
+
+            try
+            {
+                IEnumerable<GptMemorySummary> summaries = repository
+                    .GetAll()
+                    .ToServiceModels()
+                    .Select(memory => new GptMemorySummary
+                    {
+                        Id = memory.Id,
+                        CreatedDateTime = memory.CreatedDateTime,
+                        UpdatedDateTime = memory.UpdatedDateTime,
+                        Summary = memory.Summary
+                    });
+                PagedResult<GptMemorySummary> result = memorySummaryPageBudget.Create(summaries, page, pageSize);
+
+                logger.Debug(
+                    GptMemoryStoreOperation.GetMemorySummaries,
+                    OperationStatus.Success,
+                    logInfos,
+                    new LogInfo(GptMemoryStoreLogInfoKey.Count, result.Items.Count()),
+                    new LogInfo(GptMemoryStoreLogInfoKey.TotalCount, result.TotalCount),
+                    new LogInfo(GptMemoryStoreLogInfoKey.TotalPages, result.TotalPages));
+
+                return result;
+            }
+            catch (Exception)
+            {
+                logger.Error(
+                    GptMemoryStoreOperation.GetMemorySummaries,
                     OperationStatus.Failure,
                     logInfos);
 

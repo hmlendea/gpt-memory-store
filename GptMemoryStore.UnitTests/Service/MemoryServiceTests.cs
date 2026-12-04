@@ -582,6 +582,32 @@ namespace GptMemoryStore.UnitTests.Service
         }
 
         [Test]
+        public void GivenSummariesRequested_WhenCompleted_ThenGetMemorySummariesOperationIsLoggedWithoutSummaryText()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject();
+            dataObject.Summary = "Sensitive summary";
+            repositoryMock.Setup(repository => repository.GetAll()).Returns([dataObject]);
+
+            service.GetSummaries(1, 50);
+
+            loggerMock.Verify(
+                logger => logger.Info(
+                    It.Is<Operation>(operation => operation.Name == nameof(GptMemoryStoreOperation.GetMemorySummaries)),
+                    It.Is<OperationStatus>(status => status.Name == nameof(OperationStatus.Started)),
+                    It.IsAny<IEnumerable<LogInfo>>(),
+                    It.IsAny<LogInfo[]>()),
+                Times.Once);
+            loggerMock.Verify(
+                logger => logger.Debug(
+                    It.Is<Operation>(operation => operation.Name == nameof(GptMemoryStoreOperation.GetMemorySummaries)),
+                    It.Is<OperationStatus>(status => status.Name == nameof(OperationStatus.Success)),
+                    It.IsAny<IEnumerable<LogInfo>>(),
+                    It.Is<LogInfo[]>(logInfos => logInfos.All(
+                        logInfo => logInfo.Value != dataObject.Summary && logInfo.Value != dataObject.Content))),
+                Times.Once);
+        }
+
+        [Test]
         public void GivenValidId_WhenDeleting_ThenRepositoryRemoveIsCalledWithCorrectId()
         {
             service.Delete("test-memory-id");

@@ -14,6 +14,8 @@ namespace GptMemoryStore.Service
 
         public PagedResult<GptMemory> Get(int page, int pageSize);
 
+        public PagedResult<GptMemorySummary> GetSummaries(int page, int pageSize);
+
         public void Update(GptMemory memory);
 
         public void Delete(string id);

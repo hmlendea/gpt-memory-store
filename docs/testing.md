@@ -28,7 +28,8 @@ GptMemoryStore.UnitTests/
 │   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, pagination, serialisation contract
 └── Service/
     ├── MemoryPaginationTests.cs       # Service page budgets and metadata
-    └── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation
+    ├── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation and operation logging
+    └── MemorySummaryRetrievalTests.cs # Summary projection, budget paging and legacy records
 ```
 
 ### Test Patterns
@@ -95,6 +96,14 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Constructor/Count** | Empty count zero, Empty list empty, Three memories count three, Single memory contains that memory, Count equals memories count |
 | **Ordering** | Different UpdatedDateTime → descending, Null UpdatedDateTime → CreatedDateTime descending, Mixed → UpdatedDateTime takes priority |
 | **Pagination metadata** | `PagedResult` maps page, page size, total count, total pages, `hasMore` and `nextPage`; last page has `nextPage = null`; empty result has zero totals and `count` |
+
+#### MemorySummaryRetrievalTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Projection** | IDs, timestamps and summaries map correctly; summary models expose no content; legacy null summaries become empty |
+| **Paging** | Empty totals, summary character budget, continuation across every page, out-of-range page totals |
+| **Validation** | Invalid page and page-size values are rejected |
 
 #### MemoryPaginationTests.cs
 
