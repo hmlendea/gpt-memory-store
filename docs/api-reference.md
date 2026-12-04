@@ -251,4 +251,20 @@ No rate limiting is implemented by the application. Deployments should implement
 
 ## Pagination and Filtering
 
-Not implemented. The collection endpoint returns all records. Clients must implement pagination/filtering locally if needed.
+### Pagination and Filtering
+
+`GET /Memories` returns a budget-safe page ordered by `updatedDateTime` descending, then
+`createdDateTime` descending. The optional `page` (default `1`) and `pageSize` (default `50`) query
+parameters select a page; `pageSize` must be between `1` and `limitsSettings.maxPageSize` (default
+`200`). Pages stop at `limitsSettings.maxFullMemoryPageCharacters` (default `21,000`) before the
+record-count ceiling when necessary. The service validates that each configured content limit fits
+inside this budget.
+
+The response retains `count` for the number of records in the current page and also includes
+`page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`. Continue requesting
+`nextPage` while `hasMore` is `true`. A page beyond the last page returns an empty collection with
+its totals. The character budgets keep collection responses below the configured
+`maxResponseCharacters` (default `24,000`), which avoids truncation by ChatGPT's response budget.
+
+Pagination is implemented in the service so direct callers and future collection endpoints use the
+same ordering and budget rules. Filtering endpoints are documented separately as they are added.

@@ -84,7 +84,7 @@ The API exposes the subsequent operations:
 | Method | Route | Request | Result |
 |--------|-------|---------|--------|
 | `POST` | `/Memories` | JSON body containing `content`, optional `summary`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp |
-| `GET` | `/Memories` | None | Returns `memories` and `count`; records are ordered by revision time, then creation time |
+| `GET` | `/Memories` | Optional `page` (default `1`) and `pageSize` (default `50`) query parameters | Returns a budget-safe page of `memories` with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; records are ordered by revision time, then creation time |
 | `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `summary`, `source`, and `confidence` |
 | `PUT` | `/Memories` | JSON body containing `id`, `content`, optional `summary`, `source`, and `confidence` | Preserves the creation timestamp and assigns the current revision time |
 | `DELETE` | `/Memories/{id}` | Memory identifier in the route | Deletes the corresponding record |
@@ -98,7 +98,7 @@ The optional MCP tools expose the same summaries: `memory_add` and `memory_updat
 - Records reside in one local JSON file; deployments require durable, writable storage for persistence across application replacements.
 - `POST /Memories` does not return the generated memory identifier. Retrieve the collection after creation to obtain it.
 - Size, page, batch and search ceilings are configurable through `limitsSettings` and validated at startup; invalid values prevent the application from starting.
-- The collection endpoint has no pagination or filtering parameters.
+- The collection endpoint pages by a configurable character budget and record count (`defaultPageSize`/`maxPageSize`); it has no filtering parameters.
 
 ## 📦 Installation
 

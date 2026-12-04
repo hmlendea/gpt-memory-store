@@ -348,7 +348,7 @@ GPT Memory Store runs as one self-hosted ASP.NET Core process. It requires a rea
 
 | Contract | Owner | Invariant | Verification | Change Policy |
 |----------|-------|-----------|--------------|---------------|
-| Memory HTTP routes | `MemoriesController` | CRUD operations remain exposed under `/Memories`; read responses supply memory fields and collection count | API-response unit tests cover response shape; manual HTTP verification is required for routes | Treat route and response changes as public API changes |
+| Memory HTTP routes | `MemoriesController` | CRUD operations remain exposed under `/Memories`; read responses supply memory fields, collection count and paging metadata | API-response unit tests cover response shape, and service pagination tests cover page budgets; manual HTTP verification is required for routes | Treat route and response changes as public API changes |
 | Persisted timestamp format | Service mapping | Timestamps use `yyyy-MM-ddTHH:mm:ss.fffffffK`; the updated timestamp may be null | `MemoryServiceTests` verifies domain mapping of timestamps | Preserve readability of existing JSON records or provide an explicit data migration |
 | Revision semantics | `MemoryService` | Revision retains the existing creation timestamp and stores the supplied revision timestamp | `MemoryServiceTests` verifies creation-time preservation | Maintain this invariant for any alternative repository or service implementation |
 | Shared API-key authorisation | `MemoriesController` | Every action passes the configured API-key authorisation to NuciAPI | Manual authenticated and unauthenticated endpoint verification | Treat a change in credential shape or scope as an API security change |
@@ -369,7 +369,7 @@ The GitHub Actions workflow performs `dotnet restore`, `dotnet build --no-restor
 
 - **Single local store:** All records reside in one configured JSON file; durability, backup, and deployment replacement procedures are external operational responsibilities.
 - **Shared-secret authorisation:** One API key controls every memory operation; no roles, tenants, or scoped permissions are implemented.
-- **Unbounded collection reads:** The collection route returns all records and provides no filtering or pagination parameters.
+- **Budgeted collection reads:** The collection route returns one budget-safe page (`maxFullMemoryPageCharacters`, `defaultPageSize`, `maxPageSize`) with paging metadata and provides no filtering parameters.
 - **No configured retention:** Memory records remain until deletion, and logger retention is external to the application.
 - **Singleton file infrastructure:** Shared services rely on the repository implementation for concurrent file access semantics; the application adds no coordination.
 - **Immutable startup settings:** Settings are bound into singleton instances during startup, so configuration changes require a process restart.

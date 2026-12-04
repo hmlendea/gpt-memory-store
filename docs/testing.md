@@ -22,6 +22,7 @@ GptMemoryStore.UnitTests/
 │   └── Responses/
 │       ├── GetMemoryResponseTests.cs      # Single memory response DTO
 │       └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count)
+│       └── Service/MemoryPaginationTests.cs # Service page budgets and metadata
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
@@ -77,7 +78,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Create** | Repository Add called with correct data, Summary defaults to empty, SaveChanges called, CreatedTimestamp set, configurable content/summary length validation before repository access, exception rethrow on Add, exception rethrow on SaveChanges |
 | **Get(id)** | Id mapped, Content mapped, Summary mapped and legacy-null normalisation, Source mapped, Confidence mapped, CreatedDateTime mapped, UpdatedDateTime null handling, UpdatedDateTime mapped, exception rethrow |
-| **Get()** | Count correct, each memory mapped, empty collection, exception rethrow |
+| **Get()** | Count correct, each memory mapped, empty collection, unpaged call still returns every memory, exception rethrow |
 | **Update** | Repository Update called with correct data, SaveChanges called, CreatedDateTime preserved, UpdatedTimestamp set, exception rethrow on Update, exception rethrow on Get during update |
 | **Delete** | Repository Remove called with correct ID, SaveChanges called, exception rethrow on Remove, exception rethrow on SaveChanges after Remove |
 
@@ -93,6 +94,15 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Constructor/Count** | Empty count zero, Empty list empty, Three memories count three, Single memory contains that memory, Count equals memories count |
 | **Ordering** | Different UpdatedDateTime → descending, Null UpdatedDateTime → CreatedDateTime descending, Mixed → UpdatedDateTime takes priority |
+
+#### MemoryPaginationTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Budget** | Empty result totals, character budget stops a page before the count ceiling, page-size ceiling with tiny records, no page exceeds the budget, custom budget returns fewer records, serialised page stays within the response budget |
+| **Paging** | Concatenated pages contain every record exactly once in order, tied timestamps stay stable across pages, page echoed, page beyond the last page keeps totals |
+| **Validation** | Page or page size zero rejected, page size above the configured maximum rejected |
+| **Metadata** | Page, page size and total count logged without content values |
 
 #### LimitsSettingsTests.cs
 
