@@ -13,6 +13,57 @@ namespace GptMemoryStore.UnitTests.Api.Responses
     public sealed class GetMemoriesResponseTests
     {
         [Test]
+        public void GivenPagedResult_WhenConstructingResponse_ThenMetadataIncludingHasMoreAndNextPageIsMapped()
+        {
+            PagedResult<GptMemory> pagedResult = new(
+                [BuildTestMemory("id-1", "Content")],
+                1,
+                2,
+                3,
+                2);
+
+            GetMemoriesResponse response = new(pagedResult);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(response.Page, Is.EqualTo(1));
+                Assert.That(response.PageSize, Is.EqualTo(2));
+                Assert.That(response.TotalCount, Is.EqualTo(3));
+                Assert.That(response.TotalPages, Is.EqualTo(2));
+                Assert.That(response.HasMore, Is.True);
+                Assert.That(response.NextPage, Is.EqualTo(2));
+                Assert.That(response.Count, Is.EqualTo(1));
+            }
+        }
+
+        [Test]
+        public void GivenLastPagedResult_WhenConstructingResponse_ThenNextPageIsNullAndHasMoreIsFalse()
+        {
+            GetMemoriesResponse response = new(new PagedResult<GptMemory>([], 2, 2, 1, 2));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(response.HasMore, Is.False);
+                Assert.That(response.NextPage, Is.Null);
+            }
+        }
+
+        [Test]
+        public void GivenEmptyPagedResult_WhenConstructingResponse_ThenTotalsAndCountAreZero()
+        {
+            GetMemoriesResponse response = new(new PagedResult<GptMemory>([], 1, 50, 0, 0));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(response.Count, Is.Zero);
+                Assert.That(response.TotalCount, Is.Zero);
+                Assert.That(response.TotalPages, Is.Zero);
+                Assert.That(response.HasMore, Is.False);
+                Assert.That(response.NextPage, Is.Null);
+            }
+        }
+
+        [Test]
         public void GivenNoMemories_WhenConstructingDefaultResponse_ThenCountIsZeroAndMemoriesAreNull()
         {
             GetMemoriesResponse response = new();

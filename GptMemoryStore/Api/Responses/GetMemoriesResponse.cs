@@ -27,6 +27,24 @@ namespace GptMemoryStore.Api.Responses
             }
         }
 
+        [HmacIgnore]
+        public int Page { get; set; }
+
+        [HmacIgnore]
+        public int PageSize { get; set; }
+
+        [HmacIgnore]
+        public int TotalCount { get; set; }
+
+        [HmacIgnore]
+        public int TotalPages { get; set; }
+
+        [HmacIgnore]
+        public bool HasMore { get; set; }
+
+        [HmacIgnore]
+        public int? NextPage { get; set; }
+
         public GetMemoriesResponse()
         {
         }
@@ -37,6 +55,17 @@ namespace GptMemoryStore.Api.Responses
                 .OrderByDescending(memory => memory.UpdatedDateTime)
                 .ThenByDescending(memory => memory.CreatedDateTime)
                 .Select(memory => new GetMemoryResponse(memory));
+        }
+
+        public GetMemoriesResponse(PagedResult<GptMemory> pagedMemories)
+        {
+            Memories = pagedMemories.Items.Select(memory => new GetMemoryResponse(memory));
+            Page = pagedMemories.Page;
+            PageSize = pagedMemories.PageSize;
+            TotalCount = pagedMemories.TotalCount;
+            TotalPages = pagedMemories.TotalPages;
+            HasMore = pagedMemories.HasMore;
+            NextPage = pagedMemories.NextPage;
         }
     }
 }

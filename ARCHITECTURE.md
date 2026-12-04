@@ -140,12 +140,13 @@ Paths:
 - `GptMemoryStore/Api/Responses`
 
 Responsibilities:
-- Accept routes and request bodies for memory CRUD operations.
-- Convert domain models into the collection and individual read-response contracts.
+- Accept routes, request bodies, and collection pagination query parameters for memory CRUD operations.
+- Convert domain models into the collection and individual read-response contracts, including the transport paging metadata.
 
 Boundary rules:
 - Controllers invoke `IMemoryService`; persistence is not accessed directly.
 - API-key authorisation is supplied to every controller action through the NuciAPI controller base.
+- Collection reads bind `page` and `pageSize` from the query string, normalise omitted values from `MemoryLimits`, and reject values outside the configured range with HTTP 400.
 
 ### Application Service
 
@@ -348,14 +349,14 @@ GPT Memory Store runs as one self-hosted ASP.NET Core process. It requires a rea
 
 | Contract | Owner | Invariant | Verification | Change Policy |
 |----------|-------|-----------|--------------|---------------|
-| Memory HTTP routes | `MemoriesController` | CRUD operations remain exposed under `/Memories`; read responses supply memory fields, collection count and paging metadata | API-response unit tests cover response shape, and service pagination tests cover page budgets; manual HTTP verification is required for routes | Treat route and response changes as public API changes |
+| Memory HTTP routes | `MemoriesController` | CRUD operations remain exposed under `/Memories`; `GET /Memories` returns a budget-safe page with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`, ordered by revision time then creation time | API-response unit tests cover response shape and paging metadata; service pagination tests cover page budgets; integration tests cover query binding, validation and cross-page ordering | Treat route and response changes as public API changes |
 | Persisted timestamp format | Service mapping | Timestamps use `yyyy-MM-ddTHH:mm:ss.fffffffK`; the updated timestamp may be null | `MemoryServiceTests` verifies domain mapping of timestamps | Preserve readability of existing JSON records or provide an explicit data migration |
 | Revision semantics | `MemoryService` | Revision retains the existing creation timestamp and stores the supplied revision timestamp | `MemoryServiceTests` verifies creation-time preservation | Maintain this invariant for any alternative repository or service implementation |
 | Shared API-key authorisation | `MemoriesController` | Every action passes the configured API-key authorisation to NuciAPI | Manual authenticated and unauthenticated endpoint verification | Treat a change in credential shape or scope as an API security change |
 
 ## ✅ Testing and Verification
 
-`GptMemoryStore.UnitTests` uses NUnit and Moq to verify `MemoryService` calls and mapping, timestamp preservation, repository exception propagation, and API response ordering and fields. Tests use mocked repository and logger dependencies; this repository contains no end-to-end HTTP, authorisation-middleware, JSON-persistence, concurrent-write, or filesystem-initialisation tests.
+`GptMemoryStore.UnitTests` uses NUnit and Moq to verify `MemoryService` calls and mapping, timestamp preservation, repository exception propagation, page budgets, and API response fields. `GptMemoryStore.IntegrationTests` hosts the service with `WebApplicationFactory` to verify real HTTP behaviour: authentication, CRUD persistence through NuciDAL, configured limits, legacy store compatibility, pagination budgets and validation. `GptMemoryStore.ArchitectureTests` enforces the layer and source conventions. This repository contains no concurrent-write or large-dataset performance tests.
 
 Execute the principal automated verification with:
 

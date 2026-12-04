@@ -21,13 +21,13 @@ GptMemoryStore.UnitTests/
 │   ├── Requests/CreateMemoryRequestTests.cs # Dynamic request length validation guard
 │   └── Responses/
 │       ├── GetMemoryResponseTests.cs      # Single memory response DTO
-│       └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count)
-│       └── Service/MemoryPaginationTests.cs # Service page budgets and metadata
+│       └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
 │   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, serialisation contract
 └── Service/
+    ├── MemoryPaginationTests.cs       # Service page budgets and metadata
     └── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation
 ```
 
@@ -94,6 +94,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Constructor/Count** | Empty count zero, Empty list empty, Three memories count three, Single memory contains that memory, Count equals memories count |
 | **Ordering** | Different UpdatedDateTime → descending, Null UpdatedDateTime → CreatedDateTime descending, Mixed → UpdatedDateTime takes priority |
+| **Pagination metadata** | `PagedResult` maps page, page size, total count, total pages, `hasMore` and `nextPage`; last page has `nextPage = null`; empty result has zero totals and `count` |
 
 #### MemoryPaginationTests.cs
 
@@ -162,6 +163,11 @@ GptMemoryStore.IntegrationTests/
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
 ├── MemoriesApiLegacyStoreIntegrationTests.cs # Legacy summary compatibility
+├── MemoriesPaginationIntegrationTests.cs  # REST page budgets, metadata and validation
+├── MemoriesPaginationOrderingIntegrationTests.cs # Global ordering across pages
+├── MemoriesPaginationBudgetIntegrationTests.cs # Serialised pages within a lowered response budget
+├── MemoriesPaginationLimitsIntegrationTests.cs # Custom maxPageSize rejection
+├── MemoriesPaginationDefaultsIntegrationTests.cs # Configured default page size and page budget
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
 
@@ -304,6 +310,24 @@ public void TearDown()
 | `GivenSeveralMemories_WhenGettingAll_ThenCountAndAllRecordsAreReturned` | Count matches, all returned |
 | `GivenExistingMemory_WhenGettingByIdentifier_ThenAllFieldsAreReturned` | Single record with all fields |
 | `GivenUnknownIdentifier_WhenGettingByIdentifier_ThenServerErrorResponseIsReturned` | 500 for missing |
+
+#### Pagination (GET /Memories)
+
+| Test | Description |
+|------|-------------|
+| `GivenDefaultBudget_WhenGettingAllWithoutPagination_ThenThePageStopsAtTheCharacterBudget` | Default page stops at `maxFullMemoryPageCharacters` before `defaultPageSize` |
+| `GivenMoreRecordsThanOnePage_WhenGettingAll_ThenHasMoreIsTrueAndNextPageIsTwo` | `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage` mapped |
+| `GivenSecondPage_WhenGettingAll_ThenTheRemainderIsReturnedAndHasMoreIsFalse` | Last page ends continuation |
+| `GivenEveryPage_WhenSerialisingTheResponse_ThenItStaysWithinConfiguredMaxResponseCharacters` | Lowered `maxResponseCharacters` still holds on every page |
+| `GivenQueryPageZero_WhenGettingAll_ThenBadRequestIsReturned` | `page=0` → 400 |
+| `GivenQueryPageSizeZero_WhenGettingAll_ThenBadRequestIsReturned` | `pageSize=0` → 400 |
+| `GivenQueryPageSizeAboveConfiguredMaximum_WhenGettingAll_ThenBadRequestIsReturned` | Default `maxPageSize` exceeded → 400 |
+| `GivenPageSizeAboveCustomMaximum_WhenGettingAll_ThenBadRequestIsReturned` | Custom `maxPageSize = 2` rejects 3 → 400 |
+| `GivenPageSizeAtCustomMaximum_WhenGettingAll_ThenSuccessIsReturned` | Custom `maxPageSize = 2` accepts 2 |
+| `GivenNonNumericPaginationValue_WhenGettingAll_ThenBadRequestIsReturned` | Non-numeric query values → 400 |
+| `GivenPageBeyondRange_WhenGettingAll_ThenEmptyCollectionTotalsAndHasMoreFalseAreReturned` | Empty items with preserved totals |
+| `GivenTwoPages_WhenConcatenatingResults_ThenGlobalOrderingIsPreserved` | Page concatenation matches the full ordering |
+| `GivenCustomDefaultPageSizeAndBudgetInConfiguration_WhenGettingAll_ThenTheConfiguredValuesAreUsed` | Configured default and budget drive the page |
 
 #### Update (PUT /Memories)
 
@@ -456,26 +480,48 @@ static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string con
 
 ```csharp
 // MemoriesApiTestBase.cs
-private async Task<HttpResponseMessage> CreateMemoryAsync(
-    string content, string source, decimal confidence, string? id = null)
+protected async Task<HttpResponseMessage> CreateMemoryAsync(
+    string content,
+    string source,
+    decimal confidence,
+    string summary,
+    string identifier)
 {
-    var request = new
+    string requestJson = JsonSerializer.Serialize(new
     {
-        Content = content,
-        Source = source,
-        Confidence = confidence,
-        Id = id
-    };
-    return await SendAuthenticatedAsync(HttpMethod.Post, "/Memories", request);
+        id = identifier,
+        content,
+        summary,
+        source,
+        confidence
+    });
+
+    using HttpRequestMessage request = CreateRequest(HttpMethod.Post, "/Memories");
+    request.Content = new StringContent(requestJson, Encoding.UTF8, JsonMediaType);
+    AddAuthorisation(request);
+
+    return await Client.SendAsync(request);
 }
 
-private async Task<HttpResponseMessage> UpdateMemoryAsync(
-    string id, string content, string source, decimal confidence)
+protected async Task<JsonDocument> GetMemoriesDocumentAsync()
 {
-    var request = new { Id = id, Content = content, Source = source, Confidence = confidence };
-    return await SendAuthenticatedAsync(HttpMethod.Put, "/Memories", request);
+    using HttpResponseMessage response = await SendAuthenticatedAsync(HttpMethod.Get, "/Memories");
+    Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+    return await ReadJsonAsync(response);
+}
+
+protected async Task<HttpResponseMessage> SendAuthenticatedAsync(HttpMethod method, string requestUri)
+{
+    using HttpRequestMessage request = CreateRequest(method, requestUri);
+    AddAuthorisation(request);
+
+    return await Client.SendAsync(request);
 }
 ```
+
+Pagination fixtures call `SendAuthenticatedAsync(HttpMethod.Get, "/Memories?page=2&pageSize=2")` and read
+the unwrapped collection document with `ReadJsonAsync`.
 
 ---
 
