@@ -22,20 +22,20 @@ namespace GptMemoryStore.UnitTests.Mcp
         private static readonly JsonSerializerOptions serializerOptions = new(JsonSerializerDefaults.Web);
         private static readonly string[] expectedMemoryProperties =
         [
-            "id", "createdDateTime", "updatedDateTime", "content", "source", "confidence"
+            "id", "createdDateTime", "updatedDateTime", "content", "summary", "source", "confidence"
         ];
         private static readonly string[] expectedOrder =
         [
             "updated-newer-creation", "updated-older-creation", "older-update", "newer-creation", "older-creation"
         ];
         private Mock<IMemoryService> serviceMock = new(MockBehavior.Strict);
-        private MemoryTools tools = new();
+        private MemoryTools tools = new(new MemoryLimits());
 
         [SetUp]
         public void SetUp()
         {
             serviceMock = new(MockBehavior.Strict);
-            tools = new MemoryTools();
+            tools = new MemoryTools(new MemoryLimits());
         }
 
         [Test]
@@ -107,11 +107,46 @@ namespace GptMemoryStore.UnitTests.Mcp
                 Assert.That(result.CreatedDateTime, Is.EqualTo(memory.CreatedDateTime));
                 Assert.That(result.UpdatedDateTime, Is.EqualTo(memory.UpdatedDateTime));
                 Assert.That(result.Content, Is.EqualTo(memory.Content));
+                Assert.That(result.Summary, Is.EqualTo(memory.Summary));
                 Assert.That(result.Source, Is.EqualTo(memory.Source));
                 Assert.That(result.Confidence, Is.EqualTo(memory.Confidence));
             }
 
             serviceMock.Verify(service => service.Get(memory.Id), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenMemoryWithSummary_WhenGetting_ThenSummaryIsReturned()
+        {
+            GptMemory memory = BuildMemory("id-613");
+            memory.Summary = "The sun-praising knight.";
+            serviceMock.Setup(service => service.Get(memory.Id)).Returns(memory);
+
+            MemoryToolResult result = tools.Get(memory.Id, serviceMock.Object);
+
+            Assert.That(result.Summary, Is.EqualTo("The sun-praising knight."));
+            serviceMock.Verify(service => service.Get(memory.Id), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenMemoriesWithSummaries_WhenGettingAll_ThenEveryCollectionItemExposesSummary()
+        {
+            GptMemory summarised = BuildMemory("id-613");
+            summarised.Summary = "A summary.";
+            GptMemory empty = BuildMemory("id-614");
+            serviceMock.Setup(service => service.Get()).Returns([summarised, empty]);
+
+            MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Memories.Select(memory => memory.Summary), Is.EqualTo(["A summary.", string.Empty]));
+                Assert.That(result.Count, Is.EqualTo(2));
+            }
+
+            serviceMock.Verify(service => service.Get(), Times.Once);
             serviceMock.VerifyNoOtherCalls();
         }
 
@@ -161,10 +196,110 @@ namespace GptMemoryStore.UnitTests.Mcp
             MemoryToolResult result = tools.Add("Content", "Source", 0.613m, serviceMock.Object);
 
             Assert.That(result.Content, Is.EqualTo("Content"));
+            Assert.That(result.Summary, Is.Empty);
             Assert.That(result.Source, Is.EqualTo("Source"));
             Assert.That(result.Confidence, Is.EqualTo(0.613m));
             serviceMock.Verify(service => service.Create(It.Is<GptMemory>(memory =>
-                memory.Content == "Content" && memory.Source == "Source" && memory.Confidence == 0.613m)), Times.Once);
+                memory.Content == "Content" && memory.Summary == string.Empty &&
+                memory.Source == "Source" && memory.Confidence == 0.613m)), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenSummary_WhenAdding_ThenSummaryIsPersistedAndReturned()
+        {
+            serviceMock.Setup(service => service.Create(It.IsAny<GptMemory>()));
+
+            MemoryToolResult result = tools.Add("Content", "Source", 0.613m, serviceMock.Object, "A summary.");
+
+            Assert.That(result.Summary, Is.EqualTo("A summary."));
+            serviceMock.Verify(service => service.Create(It.Is<GptMemory>(memory =>
+                memory.Summary == "A summary.")), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenNoSummary_WhenAdding_ThenEmptySummaryIsReturned()
+        {
+            serviceMock.Setup(service => service.Create(It.IsAny<GptMemory>()));
+
+            MemoryToolResult result = tools.Add("Content", "Source", 0.613m, serviceMock.Object, null);
+
+            Assert.That(result.Summary, Is.Empty);
+            serviceMock.Verify(service => service.Create(It.Is<GptMemory>(memory =>
+                memory.Summary == string.Empty)), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenSummaryAboveDefaultMaximum_WhenAddingOrUpdating_ThenValidationPreventsServiceCalls()
+        {
+            string summary = new('a', 513);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    () => tools.Add("Content", "Source", 0.613m, serviceMock.Object, summary),
+                    Throws.InstanceOf<ArgumentException>());
+                Assert.That(
+                    () => tools.Update("id-613", "Content", "Source", 0.613m, serviceMock.Object, summary),
+                    Throws.InstanceOf<ArgumentException>());
+            });
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenSummaryAboveCustomMaximum_WhenAddingOrUpdating_ThenValidationPreventsServiceCalls()
+        {
+            MemoryTools customTools = new(new MemoryLimits { MaxSummaryLength = 20 });
+            string summary = new('a', 21);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    () => customTools.Add("Content", "Source", 0.613m, serviceMock.Object, summary),
+                    Throws.InstanceOf<ArgumentException>());
+                Assert.That(
+                    () => customTools.Update("id-613", "Content", "Source", 0.613m, serviceMock.Object, summary),
+                    Throws.InstanceOf<ArgumentException>());
+            });
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenCustomContentLimit_WhenAddingContentAboveIt_ThenValidationPreventsServiceCalls()
+        {
+            MemoryTools customTools = new(new MemoryLimits { MaxContentLength = 20 });
+            string content = new('a', 21);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    () => customTools.Add(content, "Source", 0.613m, serviceMock.Object),
+                    Throws.InstanceOf<ArgumentException>());
+                Assert.That(
+                    () => customTools.Update("id-613", content, "Source", 0.613m, serviceMock.Object),
+                    Throws.InstanceOf<ArgumentException>());
+            });
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenSummary_WhenUpdating_ThenTheReplacementSummaryIsReturned()
+        {
+            GptMemory updated = BuildMemory("id-613");
+            updated.Content = "Updated";
+            updated.Summary = "Replacement summary.";
+            serviceMock.Setup(service => service.Update(It.IsAny<GptMemory>()));
+            serviceMock.Setup(service => service.Get("id-613")).Returns(updated);
+
+            MemoryToolResult result = tools.Update(
+                "id-613", "Updated", "Updated source", 0.9m, serviceMock.Object, "Replacement summary.");
+
+            Assert.That(result.Summary, Is.EqualTo("Replacement summary."));
+            serviceMock.Verify(service => service.Update(It.Is<GptMemory>(memory =>
+                memory.Summary == "Replacement summary.")), Times.Once);
+            serviceMock.Verify(service => service.Get("id-613"), Times.Once);
             serviceMock.VerifyNoOtherCalls();
         }
 
@@ -239,6 +374,7 @@ namespace GptMemoryStore.UnitTests.Mcp
         public void GivenAMemory_WhenSerialisingTheToolResult_ThenTheIndependentCamelCaseContractIsPreserved()
         {
             GptMemory memory = BuildMemory("id-613");
+            memory.Summary = "Sun-praising knight.";
             serviceMock.Setup(service => service.Get(memory.Id)).Returns(memory);
 
             MemoryToolResult result = tools.Get(memory.Id, serviceMock.Object);
@@ -250,6 +386,7 @@ namespace GptMemoryStore.UnitTests.Mcp
                     document.EnumerateObject().Select(property => property.Name),
                     Is.EqualTo(expectedMemoryProperties));
                 Assert.That(document.GetProperty("id").GetString(), Is.EqualTo(memory.Id));
+                Assert.That(document.GetProperty("summary").GetString(), Is.EqualTo("Sun-praising knight."));
                 Assert.That(document.GetProperty("updatedDateTime").ValueKind, Is.EqualTo(JsonValueKind.Null));
             }
         }

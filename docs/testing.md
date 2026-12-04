@@ -24,6 +24,8 @@ GptMemoryStore.UnitTests/
 │       └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count)
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
+├── Mcp/
+│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, serialisation contract
 └── Service/
     └── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation
 ```
@@ -100,6 +102,15 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Validation** | Non-positive limit (per limit), default page size above maximum page size, search timeout outside the `1`–`5000` range, page or summary budget above the response budget, content that cannot fit a page, default content-fit relationship |
 | **Resolution** | A single `MemoryLimits` snapshot is resolved from the container |
 
+#### MemoryToolsTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Read tools** | Empty collection, REST ordering and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
+| **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, confidence and identifier validation |
+| **Limits** | Default and custom summary limits, custom content limit, validation before any service call |
+| **Serialisation** | `id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence` camel-case contract |
+
 ### Test Helpers
 
 ```csharp
@@ -135,6 +146,8 @@ static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string con
 GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
+├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
@@ -302,6 +315,19 @@ public void TearDown()
 | Test | Description |
 |------|-------------|
 | `GivenUpdatedAndNeverUpdatedMemories_WhenGettingAll_ThenMostRecentlyUpdatedIsFirst` | Updated records sort first |
+
+#### MCP Protocol
+
+| Test | Description |
+|------|-------------|
+| `GivenAnUnauthenticatedProtocolClient_WhenConnecting_ThenTheServerChallengesIt` | Unauthenticated connection is rejected |
+| `GivenAnAuthenticatedProtocolClient_WhenListingTools_ThenAllMemoryToolsAreDiscovered` | Exact tool set discovery |
+| `GivenAnAuthenticatedProtocolClient_WhenListingTools_ThenAnnotationsAreUnchanged` | Read, idempotent and destructive hints preserved |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingWriteToolSchemas_ThenSummaryIsOptionalAndNullable` | `summary` in `memory_add` and `memory_update` schemas is a nullable string absent from `required` |
+| `GivenSummary_WhenAdding_ThenStructuredContentAndStoredRecordIncludeSummary` | Summary round-trips through `memory_add` and `memory_get` |
+| `GivenNoSummary_WhenAdding_ThenStructuredContentIncludesEmptySummary` | Explicit `null` summary stores and returns an empty string |
+| `GivenSummary_WhenUpdating_ThenStructuredContentIncludesTheReplacementSummary` | Summary is replaced on update |
+| `GivenStoredMemories_WhenGettingAll_ThenTheCompleteCollectionStillIncludesSummaries` | `memory_get_all` still returns the whole collection with summaries |
 
 ---
 

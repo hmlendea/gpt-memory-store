@@ -69,7 +69,7 @@ namespace GptMemoryStore.ArchitectureTests
                     yield return "ref parameters are prohibited.";
                 }
 
-                if (parameter.Default is not null)
+                if (parameter.Default is not null && !IsMcpServerToolParameter(parameter, model))
                 {
                     yield return "Use overloads instead of optional parameters.";
                 }
@@ -350,6 +350,26 @@ namespace GptMemoryStore.ArchitectureTests
                     yield return "Pass the exception through its dedicated logging parameter, not its message or stack trace.";
                 }
             }
+        }
+
+        private static bool IsMcpServerToolParameter(
+            ParameterSyntax parameter,
+            SemanticModel model)
+        {
+            MethodDeclarationSyntax? method = parameter.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
+
+            if (method is null)
+            {
+                return false;
+            }
+
+            return method.AttributeLists
+                .SelectMany(list => list.Attributes)
+                .Any(attribute => model.GetSymbolInfo(attribute).Symbol is IMethodSymbol constructor &&
+                    string.Equals(
+                        constructor.ContainingType.ToDisplayString(),
+                        "ModelContextProtocol.Server.McpServerToolAttribute",
+                        StringComparison.Ordinal));
         }
 
         private static bool HasBase(ITypeSymbol type, string name)

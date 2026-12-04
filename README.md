@@ -52,6 +52,7 @@ GPT Memory Store is an ASP.NET Core REST API that persists shared memories for G
 - Persist records without a database by using a configurable JSON store.
 - Initialise an absent store and its parent directory during application startup.
 - Retrieve memories ordered by their latest revision or creation time.
+- Store an optional summary alongside each memory and expose it through both the REST API and the MCP tools.
 - Protect every memory endpoint with a shared API key.
 - Expose an optional OAuth-protected MCP endpoint for ChatGPT and other MCP clients.
 - Record structured lifecycle events for memory operations.
@@ -89,6 +90,8 @@ The API exposes the subsequent operations:
 | `DELETE` | `/Memories/{id}` | Memory identifier in the route | Deletes the corresponding record |
 
 Write operations return the standard NuciAPI success response. The `POST` request model accepts an `id` property, but the controller intentionally ignores it and generates a new identifier.
+
+The optional MCP tools expose the same summaries: `memory_add` and `memory_update` accept an optional `summary`, and every returned record includes it. See the [MCP Interface Reference](docs/mcp.md).
 
 ## ⚠️ Known Limitations
 

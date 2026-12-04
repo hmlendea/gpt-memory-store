@@ -16,7 +16,7 @@ using GptMemoryStore.Service.Models;
 namespace GptMemoryStore.Mcp
 {
     [McpServerToolType]
-    public sealed class MemoryTools
+    public sealed class MemoryTools(MemoryLimits memoryLimits)
     {
         [McpServerTool(
             Name = "memory_get_all",
@@ -66,13 +66,19 @@ namespace GptMemoryStore.Mcp
             [Description("The memory content to store.")] string content,
             [Description("The origin or rationale for the memory.")] string source,
             [Description("Confidence in the memory, from 0 to 1.")] decimal confidence,
-            [FromServices] IMemoryService service)
+            [FromServices] IMemoryService service,
+            [Description("An optional concise summary of the content, limited by the configured summary length (512 characters by default). Omit it to store an empty summary.")] string? summary = null)
         {
+            string normalisedSummary = NormaliseSummary(summary);
+
             ValidateConfidence(confidence);
+            MemoryValidation.ValidateContent(content, memoryLimits);
+            MemoryValidation.ValidateSummary(normalisedSummary, memoryLimits);
 
             GptMemory memory = new()
             {
                 Content = content,
+                Summary = normalisedSummary,
                 Source = source,
                 Confidence = confidence
             };
@@ -94,16 +100,22 @@ namespace GptMemoryStore.Mcp
             [Description("The replacement memory content.")] string content,
             [Description("The replacement origin or rationale.")] string source,
             [Description("Confidence in the memory, from 0 to 1.")] decimal confidence,
-            [FromServices] IMemoryService service)
+            [FromServices] IMemoryService service,
+            [Description("An optional concise summary of the content, limited by the configured summary length (512 characters by default). Omit it to store an empty summary.")] string? summary = null)
         {
+            string normalisedSummary = NormaliseSummary(summary);
+
             ArgumentException.ThrowIfNullOrWhiteSpace(id);
             ValidateConfidence(confidence);
+            MemoryValidation.ValidateContent(content, memoryLimits);
+            MemoryValidation.ValidateSummary(normalisedSummary, memoryLimits);
 
             GptMemory memory = new()
             {
                 Id = id,
                 UpdatedDateTime = DateTimeOffset.Now,
                 Content = content,
+                Summary = normalisedSummary,
                 Source = source,
                 Confidence = confidence
             };
@@ -136,6 +148,16 @@ namespace GptMemoryStore.Mcp
             }
 
             return new() { Id = id, Deleted = true };
+        }
+
+        private static string NormaliseSummary(string? summary)
+        {
+            if (summary is null)
+            {
+                return string.Empty;
+            }
+
+            return summary;
         }
 
         private static void ValidateConfidence(decimal confidence)

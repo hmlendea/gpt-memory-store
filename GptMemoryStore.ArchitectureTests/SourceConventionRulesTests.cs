@@ -66,6 +66,32 @@ namespace GptMemoryStore.ArchitectureTests
             Assert.That(violations, Has.Length.EqualTo(expectedCount));
         }
 
+        [Test]
+        public void GivenAnMcpServerToolMethodWithAnOptionalParameter_WhenCheckingConventions_ThenNoViolationIsReported()
+        {
+            string source = "using ModelContextProtocol.Server; namespace GptMemoryStore { public sealed class Memory { " +
+                "[McpServerTool] public string Get(string id, string? summary = null) => id + summary; } }";
+            string[] violations = [.. CheckSource(source, "Memory.cs")
+                .Where(reason => reason.Contains("optional parameters", StringComparison.Ordinal))];
+
+            Assert.That(violations, Is.Empty);
+        }
+
+        [TestCase("[McpServerTool] public string Get(string id, string? summary = null) => id + summary;", 0)]
+        [TestCase("public string Get(string id, string? summary = null) => id + summary;", 1)]
+        [TestCase("[System.Obsolete] public string Get(string id, string? summary = null) => id + summary;", 1)]
+        public void GivenAMethodWithAnOptionalParameter_WhenCheckingConventions_ThenOnlyMcpServerToolsAreExempt(
+            string method,
+            int expectedCount)
+        {
+            string source = "using ModelContextProtocol.Server; namespace GptMemoryStore { public sealed class Memory { " +
+                method + " } }";
+            string[] violations = [.. CheckSource(source, "Memory.cs")
+                .Where(reason => reason.Contains("optional parameters", StringComparison.Ordinal))];
+
+            Assert.That(violations, Has.Length.EqualTo(expectedCount));
+        }
+
         private static IEnumerable<string> CheckSource(string source, string relativePath)
         {
             string path = Path.Combine(ArchitectureTestSources.Root, "GptMemoryStore", relativePath);
