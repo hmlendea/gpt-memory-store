@@ -12,6 +12,8 @@ namespace GptMemoryStore.Service
 
         public IEnumerable<GptMemory> Get();
 
+        public PagedResult<GptMemory> Get(int page, int pageSize);
+
         public void Update(GptMemory memory);
 
         public void Delete(string id);

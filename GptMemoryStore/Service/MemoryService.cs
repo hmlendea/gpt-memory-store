@@ -18,6 +18,7 @@ namespace GptMemoryStore.Service
         ILogger logger,
         MemoryLimits memoryLimits) : IMemoryService
     {
+        private readonly MemoryPageBudget memoryPageBudget = new(memoryLimits);
         public void Create(GptMemory memory)
         {
             MemoryValidation.ValidateContent(memory.Content, memoryLimits);
@@ -119,6 +120,64 @@ namespace GptMemoryStore.Service
                 logger.Error(
                     GptMemoryStoreOperation.GetMemories,
                     OperationStatus.Failure);
+
+                throw;
+            }
+        }
+
+        public PagedResult<GptMemory> Get(int page, int pageSize)
+        {
+            if (page < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(page), page, "The page number must be at least 1.");
+            }
+
+            if (pageSize < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(pageSize), pageSize, "The page size must be at least 1.");
+            }
+
+            if (pageSize > memoryLimits.MaxPageSize)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(pageSize),
+                    pageSize,
+                    $"The page size must not exceed {memoryLimits.MaxPageSize}.");
+            }
+
+            IEnumerable<LogInfo> logInfos =
+            [
+                new LogInfo(GptMemoryStoreLogInfoKey.Page, page),
+                new LogInfo(GptMemoryStoreLogInfoKey.PageSize, pageSize)
+            ];
+
+            logger.Info(
+                GptMemoryStoreOperation.GetMemories,
+                OperationStatus.Started,
+                logInfos,
+                new LogInfo(GptMemoryStoreLogInfoKey.MaxFullMemoryPageCharacters, memoryLimits.MaxFullMemoryPageCharacters));
+
+            try
+            {
+                IEnumerable<GptMemory> memories = repository.GetAll().ToServiceModels();
+                PagedResult<GptMemory> result = memoryPageBudget.Create(memories, page, pageSize);
+
+                logger.Debug(
+                    GptMemoryStoreOperation.GetMemories,
+                    OperationStatus.Success,
+                    logInfos,
+                    new LogInfo(GptMemoryStoreLogInfoKey.Count, result.Items.Count()),
+                    new LogInfo(GptMemoryStoreLogInfoKey.TotalCount, result.TotalCount),
+                    new LogInfo(GptMemoryStoreLogInfoKey.TotalPages, result.TotalPages));
+
+                return result;
+            }
+            catch (Exception)
+            {
+                logger.Error(
+                    GptMemoryStoreOperation.GetMemories,
+                    OperationStatus.Failure,
+                    logInfos);
 
                 throw;
             }

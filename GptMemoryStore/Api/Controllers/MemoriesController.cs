@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,7 +9,6 @@ using GptMemoryStore.Api.Requests;
 using GptMemoryStore.Api.Responses;
 using GptMemoryStore.Configuration;
 using GptMemoryStore.Service;
-using GptMemoryStore.Service.Models;
 
 namespace GptMemoryStore.Api.Controllers
 {
@@ -56,18 +54,32 @@ namespace GptMemoryStore.Api.Controllers
         }
 
         [HttpGet]
-        public ActionResult Get()
-            => ProcessRequest(
-                new GetMemoriesRequest(),
-                () => new NuciApiContentResponse<GetMemoriesResponse>(new()
-                {
-                    Memories = service
-                        .Get()
-                        .OrderByDescending(memory => memory.UpdatedDateTime)
-                        .ThenByDescending(memory => memory.CreatedDateTime)
-                        .Select(memory => new GetMemoryResponse(memory))
-                }),
+        public ActionResult Get([FromQuery] GetMemoriesRequest request)
+        {
+            int page = 1;
+            if (request.Page is not null)
+            {
+                page = request.Page.Value;
+            }
+
+            int pageSize = memoryLimits.DefaultPageSize;
+            if (request.PageSize is not null)
+            {
+                pageSize = request.PageSize.Value;
+            }
+
+            if (pageSize < 1 || pageSize > memoryLimits.MaxPageSize)
+            {
+                return new BadRequestObjectResult(
+                    $"The page size must be between 1 and {memoryLimits.MaxPageSize}.");
+            }
+
+            return ProcessRequest(
+                request,
+                () => new NuciApiContentResponse<GetMemoriesResponse>(
+                    new GetMemoriesResponse(service.Get(page, pageSize))),
                 Authorisation);
+        }
 
         [HttpGet("{id}")]
         public ActionResult Get([FromRoute(Name = "id")] string id)

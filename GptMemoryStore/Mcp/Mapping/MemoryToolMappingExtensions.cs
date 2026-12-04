@@ -1,3 +1,5 @@
+using System.Linq;
+
 using GptMemoryStore.Mcp.Models;
 using GptMemoryStore.Service.Models;
 
@@ -15,5 +17,22 @@ namespace GptMemoryStore.Mcp.Mapping
             Source = memory.Source,
             Confidence = memory.Confidence
         };
+
+        internal static MemoryCollectionToolResult ToDataObject(this PagedResult<GptMemory> pagedMemories)
+        {
+            MemoryToolResult[] memories = [.. pagedMemories.Items.Select(memory => memory.ToDataObject())];
+
+            return new()
+            {
+                Memories = memories,
+                Count = memories.Length,
+                Page = pagedMemories.Page,
+                PageSize = pagedMemories.PageSize,
+                TotalCount = pagedMemories.TotalCount,
+                TotalPages = pagedMemories.TotalPages,
+                HasMore = pagedMemories.HasMore,
+                NextPage = pagedMemories.NextPage
+            };
+        }
     }
 }

@@ -54,13 +54,42 @@ All tools return structured content. Read tools are idempotent; update and delet
 
 | Tool | Access | Idempotent | Input | Result |
 |------|--------|------------|-------|--------|
-| `memory_get_all` | Read | Yes | none | Complete collection, ordered by updated then created timestamp descending, with `count` |
+| `memory_get_all` | Read | Yes | optional `page`, optional `pageSize` | One budget-safe page of the collection, ordered by updated then created timestamp descending, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
 | `memory_get` | Read | Yes | `id` | Single memory record |
 | `memory_add` | Write | No | `content`, `source`, `confidence`, optional `summary` | Created record including generated `id` |
 | `memory_update` | Write | Yes | `id`, `content`, `source`, `confidence`, optional `summary` | Updated record; creation timestamp preserved |
 | `memory_delete` | Write | Yes | `id` | Confirmation with `id` and `deleted` |
 
 `summary` is optional on the write tools. Omitting it, or passing `null`, stores an empty summary; passing a replacement summary on `memory_update` replaces the stored value.
+
+`memory_get_all` is paged rather than unbounded. `page` defaults to `1`, and `pageSize` defaults to `limitsSettings.defaultPageSize` (`50`) and must not exceed `limitsSettings.maxPageSize` (`200`). The character budget (`limitsSettings.maxFullMemoryPageCharacters`, default `21000`) normally stops a page before the record count does, so a single call never returns the whole collection when it exceeds `limitsSettings.maxResponseCharacters` (default `24000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete collection.
+
+### Collection Result Shape
+
+```json
+{
+  "memories": [
+    {
+      "id": "0d7d6955-c4b4-497e-b043-d0c83863f182",
+      "createdDateTime": "2012-09-05T10:30:00.0000000+00:00",
+      "updatedDateTime": null,
+      "content": "Solaire of Astora enjoys Dark Souls.",
+      "summary": "Solaire enjoys Dark Souls.",
+      "source": "An explicit user request.",
+      "confidence": 0.613
+    }
+  ],
+  "count": 1,
+  "page": 1,
+  "pageSize": 50,
+  "totalCount": 49,
+  "totalPages": 2,
+  "hasMore": true,
+  "nextPage": 2
+}
+```
+
+`count` reports the records in this response; `totalCount` reports every stored record. `totalPages` is `0` when the store is empty, `hasMore` is `false` on the last page, and `nextPage` is `null` when no further page exists.
 
 ### Record Result Shape
 
@@ -98,7 +127,8 @@ All tools return structured content. Read tools are idempotent; update and delet
 - Grant the integration the required scope before connecting.
 - Verify onboarding with tool listing, then a read tool, before using write tools.
 - Configure a standing memory instruction in the ChatGPT custom instructions, because the tool
-  descriptions rely on it to define when each operation is permitted.
+  descriptions rely on it to define when each operation is permitted. The instruction must state that
+  `memory_get_all` pages, so the client continues requesting `nextPage` while `hasMore` is `true`.
 
 The application does not ship ChatGPT credentials or an authorization server; both are external dependencies.
 
@@ -107,8 +137,10 @@ The application does not ship ChatGPT credentials or an authorization server; bo
 The tool descriptions assume a standing memory instruction configured on the ChatGPT side; the server
 enforces none of these rules in code. The expected workflow is:
 
-- Retrieve the full collection at the start of every regular chat, and use `memory_get` when a
-  specific identifier is already known.
+- Retrieve the full collection at the start of every regular chat by calling `memory_get_all` and
+  then requesting each returned `nextPage` until `hasMore` is `false`; a single call returns only one
+  budget-safe page and long stores are otherwise truncated. Use `memory_get` when a specific
+  identifier is already known.
 - Add a memory for stable information expected to improve assistance for at least two months,
   prior to checking existing memories for duplicates or a related record to revise.
 - Revise a memory when the user corrects a stored fact or when consolidating an existing memory

@@ -293,6 +293,36 @@ namespace GptMemoryStore.UnitTests.Service
         }
 
         [Test]
+        public void GivenUnpagedGet_WhenCalled_ThenItStillReturnsEveryMemory()
+        {
+            IEnumerable<GptMemoryDataObject> dataObjects = Enumerable
+                .Range(0, 50)
+                .Select(index => BuildTestDataObject($"id-{index}", new string('c', 1000)));
+
+            repositoryMock.Setup(repository => repository.GetAll()).Returns(dataObjects);
+            service = new(
+                repositoryMock.Object,
+                loggerMock.Object,
+                new MemoryLimits { MaxFullMemoryPageCharacters = 100 });
+
+            IEnumerable<GptMemory> result = service.Get();
+
+            Assert.That(result.Count(), Is.EqualTo(50));
+        }
+
+        [Test]
+        public void GivenUnpagedGet_WhenCalled_ThenRepositoryFailureIsRethrown()
+        {
+            repositoryMock
+                .Setup(repository => repository.GetAll())
+                .Throws<InvalidOperationException>();
+
+            Assert.That(
+                () => service.Get(1, 50),
+                Throws.TypeOf<InvalidOperationException>());
+        }
+
+        [Test]
         public void GivenRepositoryThrowsOnGetAll_WhenGettingAll_ThenExceptionIsRethrown()
         {
             repositoryMock

@@ -323,6 +323,12 @@ service.Get()
     .ThenByDescending(m => m.CreatedDateTime)
 ```
 
+**Paging:** `MemoryService.Get(page, pageSize)` applies the same ordering and returns a
+`PagedResult<GptMemory>` whose items are grouped by the configured character budget
+(`maxFullMemoryPageCharacters`) and record-count ceiling (`pageSize`). The result exposes `page`,
+`pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; the unpaged `Get()` overload
+returns every record.
+
 ---
 
 ## Collection Ordering Rules

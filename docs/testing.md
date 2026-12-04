@@ -21,12 +21,13 @@ GptMemoryStore.UnitTests/
 │   ├── Requests/CreateMemoryRequestTests.cs # Dynamic request length validation guard
 │   └── Responses/
 │       ├── GetMemoryResponseTests.cs      # Single memory response DTO
-│       └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count)
+│       └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
-│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, serialisation contract
+│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, pagination, serialisation contract
 └── Service/
+    ├── MemoryPaginationTests.cs       # Service page budgets and metadata
     └── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation
 ```
 
@@ -77,7 +78,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Create** | Repository Add called with correct data, Summary defaults to empty, SaveChanges called, CreatedTimestamp set, configurable content/summary length validation before repository access, exception rethrow on Add, exception rethrow on SaveChanges |
 | **Get(id)** | Id mapped, Content mapped, Summary mapped and legacy-null normalisation, Source mapped, Confidence mapped, CreatedDateTime mapped, UpdatedDateTime null handling, UpdatedDateTime mapped, exception rethrow |
-| **Get()** | Count correct, each memory mapped, empty collection, exception rethrow |
+| **Get()** | Count correct, each memory mapped, empty collection, unpaged call still returns every memory, exception rethrow |
 | **Update** | Repository Update called with correct data, SaveChanges called, CreatedDateTime preserved, UpdatedTimestamp set, exception rethrow on Update, exception rethrow on Get during update |
 | **Delete** | Repository Remove called with correct ID, SaveChanges called, exception rethrow on Remove, exception rethrow on SaveChanges after Remove |
 
@@ -93,6 +94,16 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Constructor/Count** | Empty count zero, Empty list empty, Three memories count three, Single memory contains that memory, Count equals memories count |
 | **Ordering** | Different UpdatedDateTime → descending, Null UpdatedDateTime → CreatedDateTime descending, Mixed → UpdatedDateTime takes priority |
+| **Pagination metadata** | `PagedResult` maps page, page size, total count, total pages, `hasMore` and `nextPage`; last page has `nextPage = null`; empty result has zero totals and `count` |
+
+#### MemoryPaginationTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Budget** | Empty result totals, character budget stops a page before the count ceiling, page-size ceiling with tiny records, no page exceeds the budget, custom budget returns fewer records, serialised page stays within the response budget |
+| **Paging** | Concatenated pages contain every record exactly once in order, tied timestamps stay stable across pages, page echoed, page beyond the last page keeps totals |
+| **Validation** | Page or page size zero rejected, page size above the configured maximum rejected |
+| **Metadata** | Page, page size and total count logged without content values |
 
 #### LimitsSettingsTests.cs
 
@@ -106,10 +117,11 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 
 | Category | Tests |
 |----------|-------|
-| **Read tools** | Empty collection, REST ordering and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
+| **Read tools** | Empty collection page and zero totals, service page order and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
+| **Paging** | Omitted pagination maps the first budget-safe page and metadata, `hasMore`/`nextPage` on continuation pages, last page has `nextPage = null`, default and custom maximum page size rejected before the service call, a seeded 49-record collection serialises within the response budget, concatenated pages return every record exactly once |
 | **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, confidence and identifier validation |
 | **Limits** | Default and custom summary limits, custom content limit, validation before any service call |
-| **Serialisation** | `id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence` camel-case contract |
+| **Serialisation** | Memory contract (`id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence`) and collection contract (`memories`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) camel-case contracts |
 
 ### Test Helpers
 
@@ -147,11 +159,16 @@ GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
-├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations and structured content
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
 ├── MemoriesApiLegacyStoreIntegrationTests.cs # Legacy summary compatibility
+├── MemoriesPaginationIntegrationTests.cs  # REST page budgets, metadata and validation
+├── MemoriesPaginationOrderingIntegrationTests.cs # Global ordering across pages
+├── MemoriesPaginationBudgetIntegrationTests.cs # Serialised pages within a lowered response budget
+├── MemoriesPaginationLimitsIntegrationTests.cs # Custom maxPageSize rejection
+├── MemoriesPaginationDefaultsIntegrationTests.cs # Configured default page size and page budget
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
 
@@ -295,6 +312,24 @@ public void TearDown()
 | `GivenExistingMemory_WhenGettingByIdentifier_ThenAllFieldsAreReturned` | Single record with all fields |
 | `GivenUnknownIdentifier_WhenGettingByIdentifier_ThenServerErrorResponseIsReturned` | 500 for missing |
 
+#### Pagination (GET /Memories)
+
+| Test | Description |
+|------|-------------|
+| `GivenDefaultBudget_WhenGettingAllWithoutPagination_ThenThePageStopsAtTheCharacterBudget` | Default page stops at `maxFullMemoryPageCharacters` before `defaultPageSize` |
+| `GivenMoreRecordsThanOnePage_WhenGettingAll_ThenHasMoreIsTrueAndNextPageIsTwo` | `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage` mapped |
+| `GivenSecondPage_WhenGettingAll_ThenTheRemainderIsReturnedAndHasMoreIsFalse` | Last page ends continuation |
+| `GivenEveryPage_WhenSerialisingTheResponse_ThenItStaysWithinConfiguredMaxResponseCharacters` | Lowered `maxResponseCharacters` still holds on every page |
+| `GivenQueryPageZero_WhenGettingAll_ThenBadRequestIsReturned` | `page=0` → 400 |
+| `GivenQueryPageSizeZero_WhenGettingAll_ThenBadRequestIsReturned` | `pageSize=0` → 400 |
+| `GivenQueryPageSizeAboveConfiguredMaximum_WhenGettingAll_ThenBadRequestIsReturned` | Default `maxPageSize` exceeded → 400 |
+| `GivenPageSizeAboveCustomMaximum_WhenGettingAll_ThenBadRequestIsReturned` | Custom `maxPageSize = 2` rejects 3 → 400 |
+| `GivenPageSizeAtCustomMaximum_WhenGettingAll_ThenSuccessIsReturned` | Custom `maxPageSize = 2` accepts 2 |
+| `GivenNonNumericPaginationValue_WhenGettingAll_ThenBadRequestIsReturned` | Non-numeric query values → 400 |
+| `GivenPageBeyondRange_WhenGettingAll_ThenEmptyCollectionTotalsAndHasMoreFalseAreReturned` | Empty items with preserved totals |
+| `GivenTwoPages_WhenConcatenatingResults_ThenGlobalOrderingIsPreserved` | Page concatenation matches the full ordering |
+| `GivenCustomDefaultPageSizeAndBudgetInConfiguration_WhenGettingAll_ThenTheConfiguredValuesAreUsed` | Configured default and budget drive the page |
+
 #### Update (PUT /Memories)
 
 | Test | Description |
@@ -327,7 +362,15 @@ public void TearDown()
 | `GivenSummary_WhenAdding_ThenStructuredContentAndStoredRecordIncludeSummary` | Summary round-trips through `memory_add` and `memory_get` |
 | `GivenNoSummary_WhenAdding_ThenStructuredContentIncludesEmptySummary` | Explicit `null` summary stores and returns an empty string |
 | `GivenSummary_WhenUpdating_ThenStructuredContentIncludesTheReplacementSummary` | Summary is replaced on update |
-| `GivenStoredMemories_WhenGettingAll_ThenTheCompleteCollectionStillIncludesSummaries` | `memory_get_all` still returns the whole collection with summaries |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingGetAllSchema_ThenPaginationParametersAreOptionalNullableIntegers` | `memory_get_all` exposes `page` and `pageSize` as optional nullable integers |
+| `GivenOmittedPagination_WhenCallingGetAll_ThenTheFirstPageAndMetadataAreReturned` | Omitted pagination returns the first page with `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
+| `GivenMoreRecordsThanOnePage_WhenCallingGetAll_ThenHasMoreIsTrueAndNextPagePointsToTheNextPage` | Continuation metadata is present when the store exceeds one page |
+| `GivenLastPage_WhenCallingGetAll_ThenHasMoreIsFalseAndNextPageIsNull` | The final page ends the continuation |
+| `GivenEveryPage_WhenConcatenatingResults_ThenTheCompleteCollectionIsReturnedWithoutDuplicates` | Following `nextPage` reads every record exactly once |
+| `GivenTheSeededCollection_WhenSerialisingEveryPage_ThenTheResponseStaysWithinTheResponseBudget` | Structured content stays within `maxResponseCharacters` on every page |
+| `GivenPageSizeAboveConfiguredMaximum_WhenCallingGetAll_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
+| `GivenAnAuthenticatedProtocolClient_WhenCallingGetById_ThenTheSingleMemoryContractIsUnchanged` | `memory_get` keeps its non-paged record shape |
+| `GivenStoredMemories_WhenGettingAll_ThenTheFirstPageIncludesSummaries` | `memory_get_all` returns summaries in the paged result |
 
 ---
 
@@ -446,26 +489,48 @@ static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string con
 
 ```csharp
 // MemoriesApiTestBase.cs
-private async Task<HttpResponseMessage> CreateMemoryAsync(
-    string content, string source, decimal confidence, string? id = null)
+protected async Task<HttpResponseMessage> CreateMemoryAsync(
+    string content,
+    string source,
+    decimal confidence,
+    string summary,
+    string identifier)
 {
-    var request = new
+    string requestJson = JsonSerializer.Serialize(new
     {
-        Content = content,
-        Source = source,
-        Confidence = confidence,
-        Id = id
-    };
-    return await SendAuthenticatedAsync(HttpMethod.Post, "/Memories", request);
+        id = identifier,
+        content,
+        summary,
+        source,
+        confidence
+    });
+
+    using HttpRequestMessage request = CreateRequest(HttpMethod.Post, "/Memories");
+    request.Content = new StringContent(requestJson, Encoding.UTF8, JsonMediaType);
+    AddAuthorisation(request);
+
+    return await Client.SendAsync(request);
 }
 
-private async Task<HttpResponseMessage> UpdateMemoryAsync(
-    string id, string content, string source, decimal confidence)
+protected async Task<JsonDocument> GetMemoriesDocumentAsync()
 {
-    var request = new { Id = id, Content = content, Source = source, Confidence = confidence };
-    return await SendAuthenticatedAsync(HttpMethod.Put, "/Memories", request);
+    using HttpResponseMessage response = await SendAuthenticatedAsync(HttpMethod.Get, "/Memories");
+    Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+    return await ReadJsonAsync(response);
+}
+
+protected async Task<HttpResponseMessage> SendAuthenticatedAsync(HttpMethod method, string requestUri)
+{
+    using HttpRequestMessage request = CreateRequest(method, requestUri);
+    AddAuthorisation(request);
+
+    return await Client.SendAsync(request);
 }
 ```
+
+Pagination fixtures call `SendAuthenticatedAsync(HttpMethod.Get, "/Memories?page=2&pageSize=2")` and read
+the unwrapped collection document with `ReadJsonAsync`.
 
 ---
 

@@ -24,6 +24,10 @@ namespace GptMemoryStore.UnitTests.Mcp
         [
             "id", "createdDateTime", "updatedDateTime", "content", "summary", "source", "confidence"
         ];
+        private static readonly string[] expectedCollectionProperties =
+        [
+            "memories", "count", "page", "pageSize", "totalCount", "totalPages", "hasMore", "nextPage"
+        ];
         private static readonly string[] expectedOrder =
         [
             "updated-newer-creation", "updated-older-creation", "older-update", "newer-creation", "older-creation"
@@ -39,9 +43,10 @@ namespace GptMemoryStore.UnitTests.Mcp
         }
 
         [Test]
-        public void GivenAnEmptyStore_WhenGettingAll_ThenAnEmptyCollectionAndZeroCountAreReturned()
+        public void GivenAnEmptyStore_WhenGettingAll_ThenAnEmptyPageAndZeroTotalsAreReturned()
         {
-            serviceMock.Setup(service => service.Get()).Returns([]);
+            serviceMock.Setup(service => service.Get(1, 50))
+                .Returns(new PagedResult<GptMemory>([], 1, 50, 0, 0));
 
             MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object);
 
@@ -49,14 +54,20 @@ namespace GptMemoryStore.UnitTests.Mcp
             {
                 Assert.That(result.Memories, Is.Empty);
                 Assert.That(result.Count, Is.Zero);
+                Assert.That(result.Page, Is.EqualTo(1));
+                Assert.That(result.PageSize, Is.EqualTo(50));
+                Assert.That(result.TotalCount, Is.Zero);
+                Assert.That(result.TotalPages, Is.Zero);
+                Assert.That(result.HasMore, Is.False);
+                Assert.That(result.NextPage, Is.Null);
             }
 
-            serviceMock.Verify(service => service.Get(), Times.Once);
+            serviceMock.Verify(service => service.Get(1, 50), Times.Once);
             serviceMock.VerifyNoOtherCalls();
         }
 
         [Test]
-        public void GivenUnorderedMemories_WhenGettingAll_ThenRestOrderingAndCountArePreserved()
+        public void GivenUnorderedMemories_WhenGettingAll_ThenTheServicePageOrderAndCountArePreserved()
         {
             DateTimeOffset timestamp = new(2012, 9, 5, 10, 30, 0, TimeSpan.Zero);
             GptMemory olderCreation = BuildMemory("older-creation");
@@ -69,10 +80,18 @@ namespace GptMemoryStore.UnitTests.Mcp
             GptMemory updatedNewerCreation = BuildMemory("updated-newer-creation");
             updatedNewerCreation.CreatedDateTime = timestamp.AddDays(1);
             updatedNewerCreation.UpdatedDateTime = timestamp.AddDays(3);
-            serviceMock.Setup(service => service.Get()).Returns(
+
+            GptMemory[] orderedMemories =
             [
-                olderCreation, updatedOlderCreation, newerCreation, updatedNewerCreation, olderUpdate
-            ]);
+                updatedNewerCreation,
+                updatedOlderCreation,
+                olderUpdate,
+                newerCreation,
+                olderCreation
+            ];
+
+            serviceMock.Setup(service => service.Get(1, 50))
+                .Returns(new PagedResult<GptMemory>(orderedMemories, 1, 50, orderedMemories.Length, 1));
 
             MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object);
 
@@ -80,9 +99,179 @@ namespace GptMemoryStore.UnitTests.Mcp
             {
                 Assert.That(result.Memories.Select(memory => memory.Id), Is.EqualTo(expectedOrder));
                 Assert.That(result.Count, Is.EqualTo(expectedOrder.Length));
+                Assert.That(result.TotalCount, Is.EqualTo(expectedOrder.Length));
             }
 
-            serviceMock.Verify(service => service.Get(), Times.Once);
+            serviceMock.Verify(service => service.Get(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenOmittedPagination_WhenCallingGetAll_ThenTheFirstBudgetSafePageAndMetadataAreReturned()
+        {
+            GptMemory[] pageMemories = [BuildMemory("id-613"), BuildMemory("id-614")];
+            serviceMock.Setup(service => service.Get(1, 50))
+                .Returns(new PagedResult<GptMemory>(pageMemories, 1, 50, 49, 2));
+
+            MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Memories.Select(memory => memory.Id), Is.EqualTo(["id-613", "id-614"]));
+                Assert.That(result.Count, Is.EqualTo(2));
+                Assert.That(result.Page, Is.EqualTo(1));
+                Assert.That(result.PageSize, Is.EqualTo(50));
+                Assert.That(result.TotalCount, Is.EqualTo(49));
+                Assert.That(result.TotalPages, Is.EqualTo(2));
+                Assert.That(result.HasMore, Is.True);
+                Assert.That(result.NextPage, Is.EqualTo(2));
+            }
+
+            serviceMock.Verify(service => service.Get(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenMoreRecordsThanOnePage_WhenCallingGetAll_ThenHasMoreIsTrueAndNextPagePointsToTheNextPage()
+        {
+            serviceMock.Setup(service => service.Get(1, 50))
+                .Returns(new PagedResult<GptMemory>([BuildMemory("id-613")], 1, 50, 2, 2));
+
+            MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.HasMore, Is.True);
+                Assert.That(result.NextPage, Is.EqualTo(2));
+                Assert.That(result.TotalPages, Is.EqualTo(2));
+            }
+
+            serviceMock.Verify(service => service.Get(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenLastPage_WhenCallingGetAll_ThenHasMoreIsFalseAndNextPageIsNull()
+        {
+            serviceMock.Setup(service => service.Get(2, 50))
+                .Returns(new PagedResult<GptMemory>([BuildMemory("id-614")], 2, 50, 2, 2));
+
+            MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object, 2);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Page, Is.EqualTo(2));
+                Assert.That(result.HasMore, Is.False);
+                Assert.That(result.NextPage, Is.Null);
+            }
+
+            serviceMock.Verify(service => service.Get(2, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPageSizeAboveDefaultMaximum_WhenCallingGetAll_ThenTheToolFails()
+        {
+            Assert.That(
+                () => tools.GetAll(serviceMock.Object, null, 201),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPageSizeAboveCustomMaximum_WhenCallingGetAll_ThenTheToolFails()
+        {
+            MemoryTools customTools = new(new MemoryLimits { DefaultPageSize = 2, MaxPageSize = 2 });
+
+            Assert.That(
+                () => customTools.GetAll(serviceMock.Object, null, 3),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenTheSeededFortyNineMemoryShape_WhenCallingGetAll_ThenTheSerialisedResponseIsWithinTheResponseBudget()
+        {
+            MemoryLimits limits = new();
+            IEnumerable<GptMemory> memories = BuildSeededMemories(49);
+            PagedResult<GptMemory> firstPage = new MemoryPageBudget(limits)
+                .Create(memories, 1, limits.DefaultPageSize);
+            serviceMock.Setup(service => service.Get(1, limits.DefaultPageSize)).Returns(firstPage);
+
+            MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object);
+            string serialised = JsonSerializer.Serialize(result, serializerOptions);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Count, Is.LessThan(memories.Count()));
+                Assert.That(result.HasMore, Is.True);
+                Assert.That(serialised.Length, Is.LessThanOrEqualTo(limits.MaxResponseCharacters));
+            }
+
+            serviceMock.Verify(service => service.Get(1, limits.DefaultPageSize), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenEveryPage_WhenConcatenatingResults_ThenTheCompleteCollectionIsReturnedWithoutDuplicates()
+        {
+            MemoryLimits limits = new();
+            IEnumerable<GptMemory> memories = BuildSeededMemories(49);
+            MemoryPageBudget budget = new(limits);
+            serviceMock
+                .Setup(service => service.Get(It.IsAny<int>(), It.IsAny<int>()))
+                .Returns((int page, int pageSize) => budget.Create(memories, page, pageSize));
+
+            List<string> identifiers = [];
+            int page = 1;
+            bool hasMore;
+
+            do
+            {
+                MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object, page);
+                identifiers.AddRange(result.Memories.Select(memory => memory.Id));
+                hasMore = result.HasMore;
+                page++;
+            }
+            while (hasMore);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(identifiers, Has.Count.EqualTo(memories.Count()));
+                Assert.That(identifiers.Distinct().Count(), Is.EqualTo(memories.Count()));
+                Assert.That(identifiers, Is.EquivalentTo(memories.Select(memory => memory.Id)));
+            }
+
+            serviceMock.Verify(
+                service => service.Get(It.IsAny<int>(), It.IsAny<int>()),
+                Times.AtLeastOnce);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenCollectionResult_WhenSerialisingTheToolResult_ThenTheCamelCaseContractIncludesPaginationMetadata()
+        {
+            serviceMock.Setup(service => service.Get(1, 50))
+                .Returns(new PagedResult<GptMemory>([BuildMemory("id-613")], 1, 50, 1, 1));
+
+            MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object);
+            JsonElement document = JsonSerializer.SerializeToElement(result, serializerOptions);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(
+                    document.EnumerateObject().Select(property => property.Name),
+                    Is.EqualTo(expectedCollectionProperties));
+                Assert.That(document.GetProperty("memories").GetArrayLength(), Is.EqualTo(1));
+                Assert.That(document.GetProperty("page").GetInt32(), Is.EqualTo(1));
+                Assert.That(document.GetProperty("pageSize").GetInt32(), Is.EqualTo(50));
+                Assert.That(document.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+                Assert.That(document.GetProperty("totalPages").GetInt32(), Is.EqualTo(1));
+                Assert.That(document.GetProperty("hasMore").GetBoolean(), Is.False);
+                Assert.That(document.GetProperty("nextPage").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            }
+
+            serviceMock.Verify(service => service.Get(1, 50), Times.Once);
             serviceMock.VerifyNoOtherCalls();
         }
 
@@ -136,7 +325,8 @@ namespace GptMemoryStore.UnitTests.Mcp
             GptMemory summarised = BuildMemory("id-613");
             summarised.Summary = "A summary.";
             GptMemory empty = BuildMemory("id-614");
-            serviceMock.Setup(service => service.Get()).Returns([summarised, empty]);
+            serviceMock.Setup(service => service.Get(1, 50))
+                .Returns(new PagedResult<GptMemory>([summarised, empty], 1, 50, 2, 1));
 
             MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object);
 
@@ -146,7 +336,7 @@ namespace GptMemoryStore.UnitTests.Mcp
                 Assert.That(result.Count, Is.EqualTo(2));
             }
 
-            serviceMock.Verify(service => service.Get(), Times.Once);
+            serviceMock.Verify(service => service.Get(1, 50), Times.Once);
             serviceMock.VerifyNoOtherCalls();
         }
 
@@ -179,12 +369,12 @@ namespace GptMemoryStore.UnitTests.Mcp
         public void GivenACollectionFailure_WhenGettingAll_ThenTheSdkReceivesTheOriginalException()
         {
             InvalidOperationException failure = new("Private persistence details.");
-            serviceMock.Setup(service => service.Get()).Throws(failure);
+            serviceMock.Setup(service => service.Get(1, 50)).Throws(failure);
 
             Assert.That(
                 () => tools.GetAll(serviceMock.Object),
                 Throws.Exception.SameAs(failure).And.Not.InstanceOf<McpException>());
-            serviceMock.Verify(service => service.Get(), Times.Once);
+            serviceMock.Verify(service => service.Get(1, 50), Times.Once);
             serviceMock.VerifyNoOtherCalls();
         }
 
@@ -399,5 +589,26 @@ namespace GptMemoryStore.UnitTests.Mcp
             Source = "An explicit user request.",
             Confidence = 0.613m
         };
+
+        private static IEnumerable<GptMemory> BuildSeededMemories(int count)
+        {
+            DateTimeOffset timestamp = new(2012, 9, 5, 10, 30, 0, TimeSpan.Zero);
+            List<GptMemory> memories = [];
+
+            for (int index = 0; index < count; index++)
+            {
+                memories.Add(new()
+                {
+                    Id = $"seeded-{index:D2}",
+                    CreatedDateTime = timestamp.AddMinutes(-index),
+                    Content = new string('c', 400 + (index % 5) * 20),
+                    Summary = string.Concat("Summary ", index),
+                    Source = "Seeded store.",
+                    Confidence = 0.613m
+                });
+            }
+
+            return memories;
+        }
     }
 }

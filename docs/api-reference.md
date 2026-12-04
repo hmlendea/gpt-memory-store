@@ -70,13 +70,19 @@ curl -X POST "http://127.0.0.1:5081/Memories" \
 
 ### Get All Memories
 
-Retrieves all memory records ordered by revision time (descending), then creation time (descending).
+Retrieves one budget-safe page of memory records ordered by revision time (descending), then
+creation time (descending).
 
 **Request**
 ```
-GET /Memories
+GET /Memories?page=1&pageSize=50
 Authorization: Bearer <api-key>
 ```
+
+Both query parameters are optional. `page` defaults to `1` and must be at least `1`; `pageSize`
+defaults to `limitsSettings.defaultPageSize` (default `50`) and must be between `1` and
+`limitsSettings.maxPageSize` (default `200`). Non-numeric, zero and out-of-range values return
+`400 Bad Request`.
 
 **Response**
 ```json
@@ -92,7 +98,13 @@ Authorization: Bearer <api-key>
       "confidence": 0.95
     }
   ],
-  "count": 1
+  "count": 1,
+  "page": 1,
+  "pageSize": 50,
+  "totalCount": 1,
+  "totalPages": 1,
+  "hasMore": false,
+  "nextPage": null
 }
 ```
 
@@ -100,8 +112,14 @@ Authorization: Bearer <api-key>
 
 | Field | Type | Description |
 |-------|------|-------------|
-| memories | array | Collection of memory records |
-| count | integer | Total number of records |
+| memories | array | Collection of memory records in the current page |
+| count | integer | Number of records in the current page |
+| page | integer | Current page number |
+| pageSize | integer | Requested or configured page size |
+| totalCount | integer | Total number of stored records |
+| totalPages | integer | Total number of budget-safe pages |
+| hasMore | boolean | Whether a further page exists |
+| nextPage | integer or null | Number of the next page, or `null` on the last page |
 
 **Ordering Rules**
 1. Records with `updatedDateTime` are ordered by that field descending
@@ -251,4 +269,18 @@ No rate limiting is implemented by the application. Deployments should implement
 
 ## Pagination and Filtering
 
-Not implemented. The collection endpoint returns all records. Clients must implement pagination/filtering locally if needed.
+`GET /Memories` returns a budget-safe page ordered by `updatedDateTime` descending, then
+`createdDateTime` descending. The optional `page` (default `1`) and `pageSize` (default
+`limitsSettings.defaultPageSize`, `50`) query parameters select a page; `pageSize` must be between
+`1` and `limitsSettings.maxPageSize` (default `200`). Pages stop at
+`limitsSettings.maxFullMemoryPageCharacters` (default `21,000`) before the record-count ceiling when
+necessary. The service validates that each configured content limit fits inside this budget.
+
+The response retains `count` for the number of records in the current page and also includes
+`page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`. Continue requesting
+`nextPage` while `hasMore` is `true`. A page beyond the last page returns an empty collection with
+its totals. The character budgets keep collection responses below the configured
+`maxResponseCharacters` (default `24,000`), which avoids truncation by ChatGPT's response budget.
+
+Pagination is implemented in the service so direct callers and future collection endpoints use the
+same ordering and budget rules. Filtering endpoints are documented separately as they are added.

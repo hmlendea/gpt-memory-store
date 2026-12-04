@@ -84,21 +84,21 @@ The API exposes the subsequent operations:
 | Method | Route | Request | Result |
 |--------|-------|---------|--------|
 | `POST` | `/Memories` | JSON body containing `content`, optional `summary`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp |
-| `GET` | `/Memories` | None | Returns `memories` and `count`; records are ordered by revision time, then creation time |
+| `GET` | `/Memories` | Optional `page` (default `1`) and `pageSize` (default `limitsSettings.defaultPageSize`, `50`) query parameters; `pageSize` must not exceed `limitsSettings.maxPageSize` (`200`) | Returns a page bounded by the character budget (`limitsSettings.maxFullMemoryPageCharacters`, default `21000`) with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; records are ordered by revision time, then creation time; invalid pagination returns `400 Bad Request` |
 | `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `summary`, `source`, and `confidence` |
 | `PUT` | `/Memories` | JSON body containing `id`, `content`, optional `summary`, `source`, and `confidence` | Preserves the creation timestamp and assigns the current revision time |
 | `DELETE` | `/Memories/{id}` | Memory identifier in the route | Deletes the corresponding record |
 
 Write operations return the standard NuciAPI success response. The `POST` request model accepts an `id` property, but the controller intentionally ignores it and generates a new identifier.
 
-The optional MCP tools expose the same summaries: `memory_add` and `memory_update` accept an optional `summary`, and every returned record includes it. See the [MCP Interface Reference](docs/mcp.md).
+The optional MCP tools expose the same summaries: `memory_add` and `memory_update` accept an optional `summary`, and every returned record includes it. `memory_get_all` accepts optional `page` and `pageSize` arguments and returns one budget-safe page with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; clients must keep requesting `nextPage` while `hasMore` is `true` to read the complete collection. See the [MCP Interface Reference](docs/mcp.md).
 
 ## ⚠️ Known Limitations
 
 - Records reside in one local JSON file; deployments require durable, writable storage for persistence across application replacements.
 - `POST /Memories` does not return the generated memory identifier. Retrieve the collection after creation to obtain it.
 - Size, page, batch and search ceilings are configurable through `limitsSettings` and validated at startup; invalid values prevent the application from starting.
-- The collection endpoint has no pagination or filtering parameters.
+- The collection endpoint and the `memory_get_all` MCP tool page by a configurable character budget (`maxFullMemoryPageCharacters`/`maxResponseCharacters`) and record count (`defaultPageSize`/`maxPageSize`); follow `nextPage` while `hasMore` is `true`, because a single request never returns the whole store when it exceeds the budget. It has no filtering parameters.
 
 ## 📦 Installation
 
