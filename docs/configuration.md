@@ -1,6 +1,6 @@
 # Configuration Reference
 
-This document provides complete reference for all configuration settings in GPT Memory Store.
+This document provides complete reference for all configuration settings in NuxAI Memory Store.
 
 ## Configuration Sources
 
@@ -39,7 +39,7 @@ This application is a resource server, not an authorization server. Configure th
 
 | Property | Type | Default | Required | Description |
 |----------|------|---------|----------|-------------|
-| ApiKey | string | None (template: `[[GPT_MEMORY_STORE_API_KEY]]`) | Yes | Shared secret for API authentication |
+| ApiKey | string | None (template: `[[NUXAI_MEMORY_STORE_API_KEY]]`) | Yes | Shared secret for API authentication |
 
 **Environment Variable:** `SecuritySettings__ApiKey`
 
@@ -70,8 +70,8 @@ This application is a resource server, not an authorization server. Configure th
 **Example Values:**
 ```json
 "Data/memories.json"                    // Relative to working directory
-"/var/lib/gpt-memory-store/memories.json"  // Absolute Linux path
-"C:\\Data\\gpt-memory-store\\memories.json"  // Absolute Windows path
+"/var/lib/nuxai-memory-store/memories.json"  // Absolute Linux path
+"C:\\Data\\nuxai-memory-store\\memories.json"  // Absolute Windows path
 ```
 
 ---
@@ -186,7 +186,7 @@ Structured log entries include:
 | `LimitsSettings__MaxContentLength` | `limitsSettings.maxContentLength` | `20000` |
 | `LimitsSettings__MaxSummaryLength` | `limitsSettings.maxSummaryLength` | `512` |
 | `LimitsSettings__MaxPageSize` | `limitsSettings.maxPageSize` | `200` |
-| `NuciLoggerSettings__LogFilePath` | `nuciLoggerSettings.logFilePath` | `/var/log/gpt-memory-store.log` |
+| `NuciLoggerSettings__LogFilePath` | `nuciLoggerSettings.logFilePath` | `/var/log/nuxai-memory-store.log` |
 | `NuciLoggerSettings__IsFileOutputEnabled` | `nuciLoggerSettings.isFileOutputEnabled` | `false` |
 
 Every other `limitsSettings` property maps the same way through the `LimitsSettings__` prefix.

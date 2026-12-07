@@ -1,13 +1,13 @@
 # Testing Reference
 
-This document describes the testing strategy, structure, and conventions for GPT Memory Store.
+This document describes the testing strategy, structure, and conventions for NuxAI Memory Store.
 
 ## Test Projects
 
 | Project | Framework | Purpose |
 |---------|-----------|---------|
-| `GptMemoryStore.UnitTests` | NUnit 4.6 + Moq | Unit tests for service logic and response DTOs |
-| `GptMemoryStore.IntegrationTests` | NUnit 4.6 + WebApplicationFactory | End-to-end HTTP API tests with real middleware |
+| `NuxAiMemoryStore.UnitTests` | NUnit 4.6 + Moq | Unit tests for service logic and response DTOs |
+| `NuxAiMemoryStore.IntegrationTests` | NUnit 4.6 + WebApplicationFactory | End-to-end HTTP API tests with real middleware |
 
 ---
 
@@ -16,7 +16,7 @@ This document describes the testing strategy, structure, and conventions for GPT
 ### Structure
 
 ```
-GptMemoryStore.UnitTests/
+NuxAiMemoryStore.UnitTests/
 ├── Api/
 │   ├── Requests/
 │   │   ├── CreateMemoryRequestTests.cs  # Dynamic request length and tag validation guard
@@ -72,7 +72,7 @@ public void GivenValidMemory_WhenCreating_ThenRepositorySaveChangesIsCalled()
 public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 {
     repositoryMock
-        .Setup(r => r.Add(It.IsAny<GptMemoryDataObject>()))
+        .Setup(r => r.Add(It.IsAny<NuxAiMemoryDataObject>()))
         .Throws<InvalidOperationException>();
 
     Assert.That(
@@ -214,7 +214,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 
 ```csharp
 // MemoryServiceTests.cs
-static GptMemory BuildTestMemory() => new()
+static NuxAiMemory BuildTestMemory() => new()
 {
     Id = "test-memory-id",
     CreatedDateTime = DateTimeOffset.Parse("2012-09-05T10:30:00.0000000+00:00"),
@@ -224,7 +224,7 @@ static GptMemory BuildTestMemory() => new()
     Confidence = 0.95m
 };
 
-static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string content = "Test content") => new()
+static NuxAiMemoryDataObject BuildTestDataObject(string id = "test-id", string content = "Test content") => new()
 {
     Id = id,
     CreatedTimestamp = "2012-09-05T10:30:00.0000000+00:00",
@@ -242,7 +242,7 @@ static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string con
 ### Structure
 
 ```
-GptMemoryStore.IntegrationTests/
+NuxAiMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
@@ -336,7 +336,7 @@ public sealed class IntegrationTestApplicationFactory(
 [SetUp]
 public void SetUp()
 {
-    temporaryDirectory = Path.Combine(Path.GetTempPath(), $"gpt-memory-store-{Guid.NewGuid():N}");
+    temporaryDirectory = Path.Combine(Path.GetTempPath(), $"nuxai-memory-store-{Guid.NewGuid():N}");
     string memoryStorePath = Path.Combine(temporaryDirectory, "nested", "memories.json");
     applicationFactory = new IntegrationTestApplicationFactory(memoryStorePath, ApiKey);
     client = applicationFactory.CreateClient(new WebApplicationFactoryClientOptions
@@ -626,13 +626,13 @@ dotnet test --verbosity normal
 ### Unit Tests Only
 
 ```bash
-dotnet test GptMemoryStore.UnitTests/GptMemoryStore.UnitTests.csproj --verbosity normal
+dotnet test NuxAiMemoryStore.UnitTests/NuxAiMemoryStore.UnitTests.csproj --verbosity normal
 ```
 
 ### Integration Tests Only
 
 ```bash
-dotnet test GptMemoryStore.IntegrationTests/GptMemoryStore.IntegrationTests.csproj --verbosity normal
+dotnet test NuxAiMemoryStore.IntegrationTests/NuxAiMemoryStore.IntegrationTests.csproj --verbosity normal
 ```
 
 ### Filter by Name
@@ -645,7 +645,7 @@ dotnet test --filter "FullyQualifiedName~MemoryServiceTests"
 dotnet test --filter "FullyQualifiedName~GivenValidMemory_WhenCreating_ThenRepositoryAddIsCalledWithCorrectData"
 
 # Namespace filter
-dotnet test --filter "FullyQualifiedName~GptMemoryStore.UnitTests.Service"
+dotnet test --filter "FullyQualifiedName~NuxAiMemoryStore.UnitTests.Service"
 ```
 
 ### With Coverage
@@ -705,7 +705,7 @@ public async Task GivenValidMemory_WhenCreating_ThenSuccessResponseIsReturned()
 
 ```csharp
 // MemoryServiceTests.cs
-static GptMemory BuildTestMemory() => new()
+static NuxAiMemory BuildTestMemory() => new()
 {
     Id = "test-memory-id",
     CreatedDateTime = DateTimeOffset.Parse("2012-09-05T10:30:00.0000000+00:00"),
@@ -715,7 +715,7 @@ static GptMemory BuildTestMemory() => new()
     Confidence = 0.95m
 };
 
-static GptMemoryDataObject BuildTestDataObject(string id = "test-id", string content = "Test content") => new()
+static NuxAiMemoryDataObject BuildTestDataObject(string id = "test-id", string content = "Test content") => new()
 {
     Id = id,
     CreatedTimestamp = "2012-09-05T10:30:00.0000000+00:00",
@@ -789,7 +789,7 @@ Runs on:
 - Push to `master`
 - Pull requests to `master`
 - Ubuntu latest
-- .NET version derived from `GptMemoryStore/GptMemoryStore.csproj`
+- .NET version derived from `NuxAiMemoryStore/NuxAiMemoryStore.csproj`
 
 ### Local CI Reproduction
 
@@ -861,9 +861,9 @@ dotnet test --filter "FullyQualifiedName~GivenValidMemory_WhenCreating_ThenRepos
   "type": "coreclr",
   "request": "launch",
   "name": "Debug Unit Tests",
-  "program": "${workspaceFolder}/GptMemoryStore.UnitTests/bin/Debug/net10.0/GptMemoryStore.UnitTests.dll",
+  "program": "${workspaceFolder}/NuxAiMemoryStore.UnitTests/bin/Debug/net10.0/NuxAiMemoryStore.UnitTests.dll",
   "args": ["--filter", "FullyQualifiedName~MemoryServiceTests.GivenValidMemory_WhenCreating_ThenRepositoryAddIsCalledWithCorrectData"],
-  "cwd": "${workspaceFolder}/GptMemoryStore.UnitTests"
+  "cwd": "${workspaceFolder}/NuxAiMemoryStore.UnitTests"
 }
 ```
 

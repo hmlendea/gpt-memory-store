@@ -1,6 +1,6 @@
 # MCP Interface Reference
 
-This document describes the Model Context Protocol (MCP) interface exposed by GPT Memory Store as a second inbound boundary alongside the existing REST API.
+This document describes the Model Context Protocol (MCP) interface exposed by NuxAI Memory Store as a second inbound boundary alongside the existing REST API.
 
 ## Overview
 

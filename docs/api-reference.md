@@ -1,6 +1,6 @@
 # API Reference
 
-This document provides detailed reference for the GPT Memory Store REST API.
+This document provides detailed reference for the NuxAI Memory Store REST API.
 
 ## Base URL
 
@@ -63,7 +63,7 @@ Returns NuciAPI success response (200 OK) with no body. The created memory's ide
 **Example**
 ```bash
 curl -X POST "http://127.0.0.1:5081/Memories" \
-  -H "Authorization: Bearer ${GPT_MEMORY_STORE_API_KEY}" \
+  -H "Authorization: Bearer ${NUXAI_MEMORY_STORE_API_KEY}" \
   -H "Content-Type: application/json" \
   -d '{"content": "User prefers concise responses", "source": "profile", "confidence": 0.95}'
 ```

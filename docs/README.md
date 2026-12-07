@@ -1,6 +1,6 @@
 # Documentation Index
 
-This directory contains comprehensive technical documentation for GPT Memory Store, complementing the root-level documentation.
+This directory contains comprehensive technical documentation for NuxAI Memory Store, complementing the root-level documentation.
 
 ## Document Map
 

@@ -1,6 +1,6 @@
-# GPT Memory Store Architecture
+# NuxAI Memory Store Architecture
 
-This document records the verified current architecture of GPT Memory Store: a self-hosted ASP.NET Core REST service that persists shared memory records in a local JSON file. It covers the runtime application and unit-test projects; it does not prescribe a future architecture or deployment topology.
+This document records the verified current architecture of NuxAI Memory Store: a self-hosted ASP.NET Core REST service that persists shared memory records in a local JSON file. It covers the runtime application and unit-test projects; it does not prescribe a future architecture or deployment topology.
 
 ## 📑 Table of Contents
 
@@ -40,7 +40,7 @@ This document records the verified current architecture of GPT Memory Store: a s
 
 ## 🎯 Purpose
 
-GPT Memory Store provides authenticated REST and MCP CRUD operations for a shared collection of memory records. This document identifies the inbound interfaces, OAuth and API-key trust boundaries, owning layers, persistence boundary, and contracts that contributors must preserve when changing the API, service logic, or operational configuration.
+NuxAI Memory Store provides authenticated REST and MCP CRUD operations for a shared collection of memory records. This document identifies the inbound interfaces, OAuth and API-key trust boundaries, owning layers, persistence boundary, and contracts that contributors must preserve when changing the API, service logic, or operational configuration.
 
 ## 🌐 System Context
 
@@ -48,7 +48,7 @@ REST clients, including GPT Actions, issue HTTP requests to the service with the
 
 ```mermaid
 flowchart LR
-    RestClient[REST client or GPT Action] -->|HTTPS /Memories and API key| Service[GPT Memory Store]
+    RestClient[REST client or GPT Action] -->|HTTPS /Memories and API key| Service[NuxAI Memory Store]
     McpClient[ChatGPT or MCP client] -->|HTTPS /mcp and OAuth bearer token| Service
     Service -->|OAuth discovery and token keys| Authority[External OAuth authority]
     Service -->|CRUD records| Store[(Configured JSON memory store)]
@@ -73,7 +73,7 @@ flowchart TB
     Mcp[MCP Tools and Results] --> Auth[OAuth resource protection]
     Auth --> Service
     Service --> Mapping[Memory Mapping]
-    Service --> Repository[IFileRepository of GptMemoryDataObject]
+    Service --> Repository[IFileRepository of NuxAiMemoryDataObject]
     Repository --> Json[JsonRepository and JSON file]
     Service --> Logger[ILogger / NuciLogger]
     Startup[Program, Startup, Service Collection] --> Api
@@ -86,7 +86,7 @@ The principal architecture boundaries are:
 - **REST API:** Depends on API request and response contracts, settings, and the service interface; it does not operate directly on the JSON repository.
 - **MCP boundary:** Depends on MCP result models, `IMemoryService`, and OAuth resource-server configuration; it does not operate directly on the JSON repository.
 - **Application service:** Depends on the repository and logger abstractions; it owns memory mapping and CRUD orchestration.
-- **Persistence:** Receives `GptMemoryDataObject` instances through `IFileRepository`; JSON file representation remains behind the repository interface.
+- **Persistence:** Receives `NuxAiMemoryDataObject` instances through `IFileRepository`; JSON file representation remains behind the repository interface.
 - **Composition:** Binds configuration, configures middleware, creates an absent store, and selects concrete singleton implementations.
 
 ## 🔄 Runtime Flow
@@ -123,8 +123,8 @@ The principal runtime sequence is:
 |-----------|----------------|------------------------|-----------------------|
 | `Program` and `Startup` | Create and configure the web host, middleware pipeline, data-store initialisation, and routes. | ASP.NET Core, configuration, DI container | Host-owned for process lifetime |
 | `MemoriesController` | Define `/Memories` operations, construct request/response DTOs, and pass API-key authorisation to NuciAPI. | `IMemoryService`, `SecuritySettings`, NuciAPI controller base | Controller activation is owned by ASP.NET Core |
-| `MemoryService` | Log, map, and execute create, full-record and summary-only retrieve, revise, and delete operations. | `IFileRepository<GptMemoryDataObject>`, `ILogger` | Singleton |
-| `JsonRepository<GptMemoryDataObject>` | Persist memory data objects at the configured JSON path. | NuciDAL, `DataStoreSettings` path | Singleton |
+| `MemoryService` | Log, map, and execute create, full-record and summary-only retrieve, revise, and delete operations. | `IFileRepository<NuxAiMemoryDataObject>`, `ILogger` | Singleton |
+| `JsonRepository<NuxAiMemoryDataObject>` | Persist memory data objects at the configured JSON path. | NuciDAL, `DataStoreSettings` path | Singleton |
 | `NuciLogger` | Emit structured lifecycle events for memory operations. | `NuciLoggerSettings` | Singleton |
 | `MemoryTools` | Expose structured MCP read/write operations through `IMemoryService`. | MCP SDK, `IMemoryService` | SDK-created instances |
 | `McpAuthenticationExtensions` | Conditionally configure JWT bearer validation, required scope and protected-resource metadata. | ASP.NET Core authentication, external OAuth authority | Composition-owned |
@@ -135,9 +135,9 @@ The principal runtime sequence is:
 ### HTTP API
 
 Paths:
-- `GptMemoryStore/Api/Controllers`
-- `GptMemoryStore/Api/Requests`
-- `GptMemoryStore/Api/Responses`
+- `NuxAiMemoryStore/Api/Controllers`
+- `NuxAiMemoryStore/Api/Requests`
+- `NuxAiMemoryStore/Api/Responses`
 
 Responsibilities:
 - Accept routes, request bodies, and collection pagination query parameters for memory CRUD operations, tag discovery, tag-filtered retrieval and regular-expression search.
@@ -155,8 +155,8 @@ Boundary rules:
 ### Application Service
 
 Paths:
-- `GptMemoryStore/Service`
-- `GptMemoryStore/Logging`
+- `NuxAiMemoryStore/Service`
+- `NuxAiMemoryStore/Logging`
 
 Responsibilities:
 - Own CRUD orchestration, domain model representation, data-object mapping, and structured operation logging.
@@ -173,13 +173,13 @@ Responsibilities:
 
 Boundary rules:
 - `MemoryService` uses repository and logger interfaces, not a concrete JSON store.
-- Mapping between `GptMemory` and `GptMemoryDataObject` is internal to the service area.
+- Mapping between `NuxAiMemory` and `NuxAiMemoryDataObject` is internal to the service area.
 
 ### MCP Interface and Authentication
 
 Paths:
-- `GptMemoryStore/Mcp`
-- `GptMemoryStore/Configuration/McpSettings.cs`
+- `NuxAiMemoryStore/Mcp`
+- `NuxAiMemoryStore/Configuration/McpSettings.cs`
 
 Responsibilities:
 - Expose ten structured tools over stateless Streamable HTTP at `/mcp`.
@@ -194,9 +194,9 @@ Boundary rules:
 ### Persistence and Configuration
 
 Paths:
-- `GptMemoryStore/DataAccess`
-- `GptMemoryStore/Configuration`
-- `GptMemoryStore/ServiceCollectionExtensions.cs`
+- `NuxAiMemoryStore/DataAccess`
+- `NuxAiMemoryStore/Configuration`
+- `NuxAiMemoryStore/ServiceCollectionExtensions.cs`
 
 Responsibilities:
 - Define the persisted data object and bind security, data-store, and logger settings.
@@ -208,15 +208,15 @@ Boundary rules:
 
 ## 💾 Data Architecture
 
-`GptMemory` is the domain representation used by the service and read responses. `GptMemoryDataObject` is the persistence representation used by NuciDAL. The mapping serialises timestamps in an explicit round-trip date-time format, retaining a nullable updated timestamp, and normalises a missing summary to an empty string. Creation assigns a generated GUID string and current local timestamp through the domain-model defaults; revision obtains the existing record to retain its creation timestamp, while the controller supplies the current local revision timestamp. The service validates content and summary lengths against the configured limits before persisting; the checks are write-time only, so lowering a limit never makes stored records unreadable.
+`NuxAiMemory` is the domain representation used by the service and read responses. `NuxAiMemoryDataObject` is the persistence representation used by NuciDAL. The mapping serialises timestamps in an explicit round-trip date-time format, retaining a nullable updated timestamp, and normalises a missing summary to an empty string. Creation assigns a generated GUID string and current local timestamp through the domain-model defaults; revision obtains the existing record to retain its creation timestamp, while the controller supplies the current local revision timestamp. The service validates content and summary lengths against the configured limits before persisting; the checks are write-time only, so lowering a limit never makes stored records unreadable.
 
 The application creates a missing store directory and an empty JSON array during startup. It owns neither file retention nor migration; those remain deployment responsibilities and no schema-version mechanism is implemented.
 
 ```mermaid
 flowchart LR
-    Request[Create or revise request] --> Domain[GptMemory]
+    Request[Create or revise request] --> Domain[NuxAiMemory]
     Domain --> Mapping[Mapping extensions]
-    Mapping --> DataObject[GptMemoryDataObject]
+    Mapping --> DataObject[NuxAiMemoryDataObject]
     DataObject --> Repository[NuciDAL JsonRepository]
     Repository --> File[(JSON array)]
     File --> Repository
@@ -226,8 +226,8 @@ flowchart LR
 
 | Data or Store | Owner | Representation and Storage | Lifecycle or Consistency |
 |---------------|-------|----------------------------|--------------------------|
-| `GptMemory` | Application service | In-memory domain model with identifier, timestamps, content, summary, source, and decimal confidence | Created with default identifier and creation time; revision preserves creation time |
-| `GptMemoryDataObject` | Persistence boundary | NuciDAL entity with string timestamps in the configured JSON file | Written on each create, revise, or delete through `SaveChanges` |
+| `NuxAiMemory` | Application service | In-memory domain model with identifier, timestamps, content, summary, source, and decimal confidence | Created with default identifier and creation time; revision preserves creation time |
+| `NuxAiMemoryDataObject` | Persistence boundary | NuciDAL entity with string timestamps in the configured JSON file | Written on each create, revise, or delete through `SaveChanges` |
 | Memory-store file | Deployment environment | JSON array at `dataStoreSettings.memoryStorePath` | Initialised when absent; retained until deleted or replaced externally |
 | MCP token claims | Authentication middleware | Process memory during request validation; never persisted by this application | Request lifetime |
 
@@ -238,7 +238,7 @@ flowchart LR
 | Memory REST API | Inbound | `POST`, `GET`, `PUT`, and `DELETE` routes beneath `/Memories`, including budget-paginated tag discovery; shared API key | `MemoriesController` | NuciAPI request processing handles the controller boundary; service exceptions propagate to exception-handling middleware |
 | MCP Streamable HTTP | Inbound | Stateless JSON-RPC at `/mcp`; OAuth bearer token and required scope | `MemoryTools` and MCP SDK | Missing/invalid tokens receive 401; insufficient scope receives 403; tool/service failures become protocol errors |
 | OAuth authority | Outbound | OpenID Connect discovery and signing keys | `McpAuthenticationExtensions` | Startup/token validation fails when required HTTPS provider configuration is invalid or unavailable |
-| `IFileRepository<GptMemoryDataObject>` | Outbound | NuciDAL repository operations: add, get, get all, update, remove, save changes | `MemoryService` | Repository exceptions are logged and rethrown by the service |
+| `IFileRepository<NuxAiMemoryDataObject>` | Outbound | NuciDAL repository operations: add, get, get all, update, remove, save changes | `MemoryService` | Repository exceptions are logged and rethrown by the service |
 | JSON file persistence | Outbound | NuciDAL `JsonRepository` at the configured path | Composition and repository | File creation occurs at startup; later repository failures are propagated |
 | Structured logging | Outbound | NuciLog operation/status events with optional file output | `MemoryService` | Logging occurs before and after service operations; logger failure handling is not defined by this repository |
 | MCP SDK | Inbound adapter | Tool discovery, JSON-RPC dispatch and stateless Streamable HTTP | `ServiceCollectionExtensions`, `Startup` and `MemoryTools` | Protocol errors and transport responses are SDK-owned; integration tests verify authentication and client connection behavior |
@@ -256,7 +256,7 @@ sequenceDiagram
     participant Log as ILogger
 
     Client->>Controller: POST /Memories
-    Controller->>Service: Create(new GptMemory)
+    Controller->>Service: Create(new NuxAiMemory)
     Service->>Log: CreateMemory started
     Service->>Repository: Add(mapped data object)
     Service->>Repository: SaveChanges
@@ -302,7 +302,7 @@ Every memory action creates `NuciApiAuthorisation.ApiKey` from `SecuritySettings
 
 ### Observability
 
-`MemoryService` emits started, success, and failure events using `GptMemoryStoreOperation` and `GptMemoryStoreLogInfoKey`. Logged context includes operation identifiers and, for several operations, content, source, confidence, or result count. NuciLogger file output is controlled by configuration. No metrics, traces, health checks, or retention policy are implemented by this repository.
+`MemoryService` emits started, success, and failure events using `NuxAiMemoryStoreOperation` and `NuxAiMemoryStoreLogInfoKey`. Logged context includes operation identifiers and, for several operations, content, source, confidence, or result count. NuciLogger file output is controlled by configuration. No metrics, traces, health checks, or retention policy are implemented by this repository.
 
 ### Configuration
 
@@ -336,8 +336,8 @@ flowchart LR
 
 The principal dependency rules are:
 - Controllers may depend on `IMemoryService`, settings, and HTTP DTOs; direct repository use is prohibited by the current layering.
-- `MemoryService` may depend on `IFileRepository<GptMemoryDataObject>` and `ILogger`, while concrete infrastructure is registered only in the composition root.
-- `GptMemoryDataObject` remains the persistence boundary; API request and response DTOs must not become repository entities.
+- `MemoryService` may depend on `IFileRepository<NuxAiMemoryDataObject>` and `ILogger`, while concrete infrastructure is registered only in the composition root.
+- `NuxAiMemoryDataObject` remains the persistence boundary; API request and response DTOs must not become repository entities.
 
 ## 📦 External Dependencies
 
@@ -350,7 +350,7 @@ The principal dependency rules are:
 
 ## 🚀 Deployment and Operations
 
-GPT Memory Store runs as one self-hosted ASP.NET Core process. It requires a reachable HTTP endpoint, a configured API key, and write access to the directory holding the JSON store; optional log output additionally requires write access to its configured log path. The process creates a missing store at startup but does not manage backups, replication, high availability, or cross-instance synchronisation.
+NuxAI Memory Store runs as one self-hosted ASP.NET Core process. It requires a reachable HTTP endpoint, a configured API key, and write access to the directory holding the JSON store; optional log output additionally requires write access to its configured log path. The process creates a missing store at startup but does not manage backups, replication, high availability, or cross-instance synchronisation.
 
 | Concern | Current Design | Architectural Consequence |
 |---------|----------------|---------------------------|
@@ -370,7 +370,7 @@ GPT Memory Store runs as one self-hosted ASP.NET Core process. It requires a rea
 
 ## ✅ Testing and Verification
 
-`GptMemoryStore.UnitTests` uses NUnit and Moq to verify `MemoryService` calls and mapping, timestamp preservation, repository exception propagation, page budgets, and API response fields. `GptMemoryStore.IntegrationTests` hosts the service with `WebApplicationFactory` to verify real HTTP behaviour: authentication, CRUD persistence through NuciDAL, configured limits, legacy store compatibility, pagination budgets and validation. `GptMemoryStore.ArchitectureTests` enforces the layer and source conventions. This repository contains no concurrent-write or large-dataset performance tests.
+`NuxAiMemoryStore.UnitTests` uses NUnit and Moq to verify `MemoryService` calls and mapping, timestamp preservation, repository exception propagation, page budgets, and API response fields. `NuxAiMemoryStore.IntegrationTests` hosts the service with `WebApplicationFactory` to verify real HTTP behaviour: authentication, CRUD persistence through NuciDAL, configured limits, legacy store compatibility, pagination budgets and validation. `NuxAiMemoryStore.ArchitectureTests` enforces the layer and source conventions. This repository contains no concurrent-write or large-dataset performance tests.
 
 Execute the principal automated verification with:
 
@@ -393,7 +393,7 @@ The GitHub Actions workflow performs `dotnet restore`, `dotnet build --no-restor
 
 ### Memory Service and Repository
 
-1. Implement or revise `IMemoryService` or `IFileRepository<GptMemoryDataObject>` as appropriate.
+1. Implement or revise `IMemoryService` or `IFileRepository<NuxAiMemoryDataObject>` as appropriate.
 2. Register the concrete implementation in `AddCustomServices` within `ServiceCollectionExtensions`.
 3. Add unit and integration verification for CRUD, timestamp, persistence, and error-propagation contracts.
 
@@ -411,11 +411,11 @@ Alternative repository implementations must preserve the data-object identifier 
 
 | Area | Path |
 |------|------|
-| Host composition and middleware | [GptMemoryStore/Program.cs](GptMemoryStore/Program.cs), [GptMemoryStore/Startup.cs](GptMemoryStore/Startup.cs), [GptMemoryStore/ServiceCollectionExtensions.cs](GptMemoryStore/ServiceCollectionExtensions.cs) |
-| HTTP contracts | [GptMemoryStore/Api](GptMemoryStore/Api) |
-| Application service and domain mapping | [GptMemoryStore/Service](GptMemoryStore/Service) |
-| Persistence model and settings | [GptMemoryStore/DataAccess](GptMemoryStore/DataAccess), [GptMemoryStore/Configuration](GptMemoryStore/Configuration) |
-| Service and response tests | [GptMemoryStore.UnitTests](GptMemoryStore.UnitTests) |
+| Host composition and middleware | [NuxAiMemoryStore/Program.cs](NuxAiMemoryStore/Program.cs), [NuxAiMemoryStore/Startup.cs](NuxAiMemoryStore/Startup.cs), [NuxAiMemoryStore/ServiceCollectionExtensions.cs](NuxAiMemoryStore/ServiceCollectionExtensions.cs) |
+| HTTP contracts | [NuxAiMemoryStore/Api](NuxAiMemoryStore/Api) |
+| Application service and domain mapping | [NuxAiMemoryStore/Service](NuxAiMemoryStore/Service) |
+| Persistence model and settings | [NuxAiMemoryStore/DataAccess](NuxAiMemoryStore/DataAccess), [NuxAiMemoryStore/Configuration](NuxAiMemoryStore/Configuration) |
+| Service and response tests | [NuxAiMemoryStore.UnitTests](NuxAiMemoryStore.UnitTests) |
 | Continuous integration | [.github/workflows/dotnet.yml](.github/workflows/dotnet.yml) |
 | Release packaging | [.github/workflows/github-release.yml](.github/workflows/github-release.yml) |
 

@@ -1,6 +1,6 @@
 # Security Policy
 
-This policy defines responsible vulnerability reporting for GPT Memory Store and applies to the latest supported release distributed through GitHub Releases.
+This policy defines responsible vulnerability reporting for NuxAI Memory Store and applies to the latest supported release distributed through GitHub Releases.
 
 ## 📑 Table of Contents
 
@@ -24,7 +24,7 @@ Use this table to indicate which project versions currently receive security mai
 Please do not disclose suspected vulnerabilities publicly before maintainers have had an opportunity to validate and remediate them.
 
 To report a vulnerability:
-- [GitHub Security Advisories](https://github.com/hmlendea/gpt-memory-store/security/advisories)
+- [GitHub Security Advisories](https://github.com/hmlendea/nuxai-memory-store/security/advisories)
 - Contact the maintainers directly
 
 ## 📌 Scope
@@ -51,4 +51,4 @@ This repository runs automated security scans on every push and pull request to 
 - **Dependency vulnerability scanning** Checks all NuGet packages for known vulnerabilities using `dotnet list package --vulnerable --include-transitive`
 - **CodeQL static analysis** Performs semantic code analysis for C# to detect security flaws and quality issues
 
-Results are published to the [Security](https://github.com/hmlendea/gpt-memory-store/security) tab and the [Actions](https://github.com/hmlendea/gpt-memory-store/actions/workflows/security.yml) workflow page.
+Results are published to the [Security](https://github.com/hmlendea/nuxai-memory-store/security) tab and the [Actions](https://github.com/hmlendea/nuxai-memory-store/actions/workflows/security.yml) workflow page.

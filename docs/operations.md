@@ -1,6 +1,6 @@
 # Operations Guide
 
-This document covers day-to-day operational tasks for running GPT Memory Store in production.
+This document covers day-to-day operational tasks for running NuxAI Memory Store in production.
 
 ## Service Management
 
@@ -8,63 +8,63 @@ This document covers day-to-day operational tasks for running GPT Memory Store i
 
 ```bash
 # Start
-sudo systemctl start gpt-memory-store
+sudo systemctl start nuxai-memory-store
 
 # Stop
-sudo systemctl stop gpt-memory-store
+sudo systemctl stop nuxai-memory-store
 
 # Restart
-sudo systemctl restart gpt-memory-store
+sudo systemctl restart nuxai-memory-store
 
 # Status
-sudo systemctl status gpt-memory-store
+sudo systemctl status nuxai-memory-store
 
 # Follow logs
-sudo journalctl -u gpt-memory-store -f
+sudo journalctl -u nuxai-memory-store -f
 
 # Enable at boot
-sudo systemctl enable gpt-memory-store
+sudo systemctl enable nuxai-memory-store
 
 # Disable at boot
-sudo systemctl disable gpt-memory-store
+sudo systemctl disable nuxai-memory-store
 ```
 
 ### Docker
 
 ```bash
 # Start
-docker start gpt-memory-store
+docker start nuxai-memory-store
 
 # Stop
-docker stop gpt-memory-store
+docker stop nuxai-memory-store
 
 # Restart
-docker restart gpt-memory-store
+docker restart nuxai-memory-store
 
 # Logs
-docker logs -f gpt-memory-store
+docker logs -f nuxai-memory-store
 
 # Remove container (data persists in volumes)
-docker rm gpt-memory-store
+docker rm nuxai-memory-store
 ```
 
 ### Kubernetes
 
 ```bash
 # Scale
-kubectl scale deployment gpt-memory-store --replicas=1
+kubectl scale deployment nuxai-memory-store --replicas=1
 
 # Restart rollout
-kubectl rollout restart deployment/gpt-memory-store
+kubectl rollout restart deployment/nuxai-memory-store
 
 # Check status
-kubectl rollout status deployment/gpt-memory-store
+kubectl rollout status deployment/nuxai-memory-store
 
 # View logs
-kubectl logs -l app=gpt-memory-store -f
+kubectl logs -l app=nuxai-memory-store -f
 
 # Describe pod
-kubectl describe pod -l app=gpt-memory-store
+kubectl describe pod -l app=nuxai-memory-store
 ```
 
 ---
@@ -77,13 +77,13 @@ kubectl describe pod -l app=gpt-memory-store
 
 ```bash
 # systemd
-sudo systemctl restart gpt-memory-store
+sudo systemctl restart nuxai-memory-store
 
 # Docker
-docker restart gpt-memory-store
+docker restart nuxai-memory-store
 
 # Kubernetes
-kubectl rollout restart deployment/gpt-memory-store
+kubectl rollout restart deployment/nuxai-memory-store
 ```
 
 ### Common Configuration Updates
@@ -106,7 +106,7 @@ NEW_KEY=$(openssl rand -base64 32)
 # (Kubernetes secret, Docker env, systemd Environment, etc.)
 
 # 3. Restart service
-sudo systemctl restart gpt-memory-store
+sudo systemctl restart nuxai-memory-store
 
 # 4. Update clients to use new key
 # 5. Verify access works
@@ -123,7 +123,7 @@ No built-in health endpoint. Implement infrastructure-level checks:
 
 ```bash
 # Liveness (process running)
-systemctl is-active gpt-memory-store
+systemctl is-active nuxai-memory-store
 
 # Readiness (API responding)
 curl -f -s -H "Authorization: Bearer $API_KEY" https://memory.example.com/Memories > /dev/null && echo "ready" || echo "not ready"
@@ -160,19 +160,19 @@ Structured logs (when enabled) contain:
 
 ```bash
 # Error rate
-grep "Failure" /var/log/gpt-memory-store/logfile.log | wc -l
+grep "Failure" /var/log/nuxai-memory-store/logfile.log | wc -l
 
 # Operations per minute
-grep "Started" /var/log/gpt-memory-store/logfile.log | \
+grep "Started" /var/log/nuxai-memory-store/logfile.log | \
   jq -r '.Timestamp' | \
   date -f - +%s | \
   uniq -c
 
 # Failed operations
-grep "Failure" /var/log/gpt-memory-store/logfile.log | jq '.Operation'
+grep "Failure" /var/log/nuxai-memory-store/logfile.log | jq '.Operation'
 
 # Specific memory operations
-grep "a1b2c3d4" /var/log/gpt-memory-store/logfile.log | jq .
+grep "a1b2c3d4" /var/log/nuxai-memory-store/logfile.log | jq .
 ```
 
 ---
@@ -200,15 +200,15 @@ service after changing any `limitsSettings` value before starting the backfill.
 
 set -euo pipefail
 
-STORE_PATH="/var/lib/gpt-memory-store/memories.json"
-BACKUP_DIR="/backups/gpt-memory-store"
+STORE_PATH="/var/lib/nuxai-memory-store/memories.json"
+BACKUP_DIR="/backups/nuxai-memory-store"
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
 BACKUP_FILE="$BACKUP_DIR/memories-$TIMESTAMP.json"
 
 mkdir -p "$BACKUP_DIR"
 
 # Optional: suspend writes (scale to 0, or use read-only mode if available)
-# systemctl stop gpt-memory-store
+# systemctl stop nuxai-memory-store
 
 cp "$STORE_PATH" "$BACKUP_FILE"
 
@@ -217,25 +217,25 @@ COUNT=$(jq length "$BACKUP_FILE")
 echo "Backed up $COUNT memories to $BACKUP_FILE"
 
 # Optional: resume writes
-# systemctl start gpt-memory-store
+# systemctl start nuxai-memory-store
 ```
 
 ### Automated Backup (cron)
 
 ```bash
-# /etc/cron.d/gpt-memory-store-backup
+# /etc/cron.d/nuxai-memory-store-backup
 # Run daily at 2:30 AM
-30 2 * * * gptmemory /usr/local/bin/backup-memories.sh >> /var/log/gpt-memory-store-backup.log 2>&1
+30 2 * * * nuxai /usr/local/bin/backup-memories.sh >> /var/log/nuxai-memory-store-backup.log 2>&1
 ```
 
 ### Backup Retention
 
 ```bash
 # Keep last 30 daily backups
-find /backups/gpt-memory-store -name "memories-*.json" -mtime +30 -delete
+find /backups/nuxai-memory-store -name "memories-*.json" -mtime +30 -delete
 
 # Keep last 12 monthly backups (first of month)
-find /backups/gpt-memory-store -name "memories-*-01-*.json" -mtime +365 -delete
+find /backups/nuxai-memory-store -name "memories-*-01-*.json" -mtime +365 -delete
 ```
 
 ### Restore Procedure
@@ -247,7 +247,7 @@ find /backups/gpt-memory-store -name "memories-*-01-*.json" -mtime +365 -delete
 set -euo pipefail
 
 BACKUP_FILE="$1"
-STORE_PATH="/var/lib/gpt-memory-store/memories.json"
+STORE_PATH="/var/lib/nuxai-memory-store/memories.json"
 
 if [[ ! -f "$BACKUP_FILE" ]]; then
     echo "Backup file not found: $BACKUP_FILE"
@@ -261,7 +261,7 @@ COUNT=$(jq length "$BACKUP_FILE")
 echo "Restoring $COUNT memories from $BACKUP_FILE"
 
 # Stop service
-systemctl stop gpt-memory-store
+systemctl stop nuxai-memory-store
 
 # Backup current store (just in case)
 cp "$STORE_PATH" "$STORE_PATH.pre-restore-$(date +%s)"
@@ -274,7 +274,7 @@ RESTORED_COUNT=$(jq length "$STORE_PATH")
 echo "Restored $RESTORED_COUNT memories"
 
 # Start service
-systemctl start gpt-memory-store
+systemctl start nuxai-memory-store
 
 # Verify service responds
 sleep 2
@@ -290,18 +290,18 @@ curl -f -s -H "Authorization: Bearer $API_KEY" https://memory.example.com/Memori
 ### Log Rotation (logrotate)
 
 ```bash
-# /etc/logrotate.d/gpt-memory-store
-/var/log/gpt-memory-store/logfile.log {
+# /etc/logrotate.d/nuxai-memory-store
+/var/log/nuxai-memory-store/logfile.log {
     daily
     rotate 30
     compress
     delaycompress
     missingok
     notifempty
-    create 640 gptmemory gptmemory
+    create 640 nuxai nuxai
     sharedscripts
     postrotate
-        systemctl reload gpt-memory-store > /dev/null 2>&1 || true
+        systemctl reload nuxai-memory-store > /dev/null 2>&1 || true
     endscript
 }
 ```
@@ -310,10 +310,10 @@ curl -f -s -H "Authorization: Bearer $API_KEY" https://memory.example.com/Memori
 
 ```bash
 # Compress old logs
-gzip /var/log/gpt-memory-store/logfile.log.1
+gzip /var/log/nuxai-memory-store/logfile.log.1
 
 # Remove logs older than 90 days
-find /var/log/gpt-memory-store -name "logfile.log.*.gz" -mtime +90 -delete
+find /var/log/nuxai-memory-store -name "logfile.log.*.gz" -mtime +90 -delete
 ```
 
 ---
@@ -324,16 +324,16 @@ find /var/log/gpt-memory-store -name "logfile.log.*.gz" -mtime +90 -delete
 
 ```bash
 # Count records
-jq length /var/lib/gpt-memory-store/memories.json
+jq length /var/lib/nuxai-memory-store/memories.json
 
 # View recent records
-jq 'sort_by(.CreatedTimestamp) | reverse | .[0:10]' /var/lib/gpt-memory-store/memories.json
+jq 'sort_by(.CreatedTimestamp) | reverse | .[0:10]' /var/lib/nuxai-memory-store/memories.json
 
 # Find by source
-jq '.[] | select(.Source == "profile-sync")' /var/lib/gpt-memory-store/memories.json
+jq '.[] | select(.Source == "profile-sync")' /var/lib/nuxai-memory-store/memories.json
 
 # Check for duplicates
-jq 'group_by(.Id) | map(select(length > 1))' /var/lib/gpt-memory-store/memories.json
+jq 'group_by(.Id) | map(select(length > 1))' /var/lib/nuxai-memory-store/memories.json
 ```
 
 ### Compact Store (if needed)
@@ -344,12 +344,12 @@ The JSON file is rewritten on every `SaveChanges()`. No separate compaction need
 
 ```bash
 # If JSON is malformed
-jq empty /var/lib/gpt-memory-store/memories.json 2>/dev/null || {
+jq empty /var/lib/nuxai-memory-store/memories.json 2>/dev/null || {
     echo "Store corrupted, restoring from backup..."
     # Restore from latest backup
-    LATEST=$(ls -t /backups/gpt-memory-store/memories-*.json | head -1)
-    cp "$LATEST" /var/lib/gpt-memory-store/memories.json
-    systemctl restart gpt-memory-store
+    LATEST=$(ls -t /backups/nuxai-memory-store/memories-*.json | head -1)
+    cp "$LATEST" /var/lib/nuxai-memory-store/memories.json
+    systemctl restart nuxai-memory-store
 }
 ```
 
@@ -371,24 +371,24 @@ jq empty /var/lib/gpt-memory-store/memories.json 2>/dev/null || {
 
 ```bash
 # Verify store permissions
-ls -la /var/lib/gpt-memory-store/
-# Should be: drwxr-x--- gptmemory gptmemory
-#            -rw-r----- gptmemory gptmemory memories.json
+ls -la /var/lib/nuxai-memory-store/
+# Should be: drwxr-x--- nuxai nuxai
+#            -rw-r----- nuxai nuxai memories.json
 
 # Verify log permissions
-ls -la /var/log/gpt-memory-store/
-# Should be: drwxr-x--- gptmemory gptmemory
-#            -rw-r----- gptmemory gptmemory logfile.log
+ls -la /var/log/nuxai-memory-store/
+# Should be: drwxr-x--- nuxai nuxai
+#            -rw-r----- nuxai nuxai logfile.log
 ```
 
 ### Dependency Vulnerability Scan
 
 ```bash
 # Check for vulnerable packages
-dotnet list GptMemoryStore/GptMemoryStore.csproj package --vulnerable --include-transitive
+dotnet list NuxAiMemoryStore/NuxAiMemoryStore.csproj package --vulnerable --include-transitive
 
 # Update if needed
-dotnet add GptMemoryStore/GptMemoryStore.csproj package NuciAPI --version <latest>
+dotnet add NuxAiMemoryStore/NuxAiMemoryStore.csproj package NuciAPI --version <latest>
 # ... test thoroughly ...
 ```
 
@@ -400,29 +400,29 @@ dotnet add GptMemoryStore/GptMemoryStore.csproj package NuciAPI --version <lates
 
 ```bash
 # 1. Check process
-systemctl status gpt-memory-store
+systemctl status nuxai-memory-store
 
 # 2. Check logs
-journalctl -u gpt-memory-store -n 50
+journalctl -u nuxai-memory-store -n 50
 
 # 3. Check disk space
-df -h /var/lib/gpt-memory-store
+df -h /var/lib/nuxai-memory-store
 
 # 4. Check port binding
 ss -tlnp | grep 5081
 
 # 5. Restart
-systemctl restart gpt-memory-store
+systemctl restart nuxai-memory-store
 ```
 
 ### High Error Rate
 
 ```bash
 # 1. Check recent errors
-journalctl -u gpt-memory-store -n 100 | grep -i error
+journalctl -u nuxai-memory-store -n 100 | grep -i error
 
 # 2. Check structured logs
-grep "Failure" /var/log/gpt-memory-store/logfile.log | tail -20 | jq .
+grep "Failure" /var/log/nuxai-memory-store/logfile.log | tail -20 | jq .
 
 # 3. Common causes:
 #    - Invalid API key from clients
@@ -435,13 +435,13 @@ grep "Failure" /var/log/gpt-memory-store/logfile.log | tail -20 | jq .
 
 ```bash
 # 1. Stop service immediately
-systemctl stop gpt-memory-store
+systemctl stop nuxai-memory-store
 
 # 2. Assess damage
-jq empty /var/lib/gpt-memory-store/memories.json
+jq empty /var/lib/nuxai-memory-store/memories.json
 
 # 3. Restore from backup
-./restore-memories.sh /backups/gpt-memory-store/memories-20240115-023000.json
+./restore-memories.sh /backups/nuxai-memory-store/memories-20240115-023000.json
 
 # 4. Verify and restart
 ```

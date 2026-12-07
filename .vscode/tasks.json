@@ -7,7 +7,7 @@
             "type": "process",
             "args": [
                 "build",
-                "${workspaceFolder}/GptMemoryStore.slnx",
+                "${workspaceFolder}/NuxAiMemoryStore.slnx",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary;ForceNoAlign"
             ],
@@ -19,7 +19,7 @@
             "type": "process",
             "args": [
                 "publish",
-                "${workspaceFolder}/GptMemoryStore.slnx",
+                "${workspaceFolder}/NuxAiMemoryStore.slnx",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary;ForceNoAlign"
             ],
@@ -33,7 +33,7 @@
                 "watch",
                 "run",
                 "--project",
-                "${workspaceFolder}/GptMemoryStore/GptMemoryStore.csproj"
+                "${workspaceFolder}/NuxAiMemoryStore/NuxAiMemoryStore.csproj"
             ],
             "problemMatcher": "$msCompile"
         }
