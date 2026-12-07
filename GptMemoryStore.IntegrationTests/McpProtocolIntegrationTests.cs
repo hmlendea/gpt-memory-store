@@ -119,7 +119,7 @@ namespace GptMemoryStore.IntegrationTests
 
             Assert.That(
                 tools.Select(tool => tool.Name),
-                Is.EquivalentTo(["memory_get_all", "memory_get", "memory_get_summaries", "memory_add", "memory_update", "memory_delete"]));
+                Is.EquivalentTo(["memory_get_all", "memory_get", "memory_get_many", "memory_get_summaries", "memory_add", "memory_update", "memory_delete"]));
         }
 
         [Test]
@@ -135,6 +135,8 @@ namespace GptMemoryStore.IntegrationTests
                 Assert.That(FindTool(tools, "memory_get_all").ProtocolTool.Annotations!.ReadOnlyHint, Is.True);
                 Assert.That(FindTool(tools, "memory_get_all").ProtocolTool.Annotations!.IdempotentHint, Is.True);
                 Assert.That(FindTool(tools, "memory_get").ProtocolTool.Annotations!.ReadOnlyHint, Is.True);
+                Assert.That(FindTool(tools, "memory_get_many").ProtocolTool.Annotations!.ReadOnlyHint, Is.True);
+                Assert.That(FindTool(tools, "memory_get_many").ProtocolTool.Annotations!.IdempotentHint, Is.True);
                 Assert.That(FindTool(tools, "memory_get_summaries").ProtocolTool.Annotations!.ReadOnlyHint, Is.True);
                 Assert.That(FindTool(tools, "memory_get_summaries").ProtocolTool.Annotations!.IdempotentHint, Is.True);
                 Assert.That(FindTool(tools, "memory_add").ProtocolTool.Annotations!.ReadOnlyHint, Is.Not.True);
@@ -659,6 +661,241 @@ namespace GptMemoryStore.IntegrationTests
                 Assert.That(structured.TryGetProperty("page", out _), Is.False);
                 Assert.That(structured.TryGetProperty("hasMore", out _), Is.False);
             }
+        }
+
+        [Test]
+        public async Task GivenAnAuthenticatedProtocolClient_WhenInspectingGetManySchema_ThenIdsIsARequiredArray()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            IList<McpClientTool> tools = await mcpClient.ListToolsAsync();
+            JsonElement schema = FindTool(tools, "memory_get_many").ProtocolTool.InputSchema;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(schema.GetProperty("properties").TryGetProperty("ids", out JsonElement ids), Is.True);
+                Assert.That(ids.GetProperty("type").GetString(), Is.EqualTo("array"));
+                Assert.That(
+                    schema.GetProperty("required").EnumerateArray().Select(item => item.GetString()),
+                    Has.Member("ids"));
+            }
+        }
+
+        [Test]
+        public async Task GivenAnAuthenticatedProtocolClient_WhenInspectingGetManyAnnotations_ThenItIsReadOnlyAndIdempotent()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            IList<McpClientTool> tools = await mcpClient.ListToolsAsync();
+            McpClientTool tool = FindTool(tools, "memory_get_many");
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(tool.ProtocolTool.Annotations, Is.Not.Null);
+                Assert.That(tool.ProtocolTool.Annotations!.ReadOnlyHint, Is.True);
+                Assert.That(tool.ProtocolTool.Annotations!.IdempotentHint, Is.True);
+                Assert.That(tool.ProtocolTool.Annotations!.OpenWorldHint, Is.Not.True);
+            }
+        }
+
+        [Test]
+        public async Task GivenKnownIds_WhenCallingGetMany_ThenMemoriesAreReturnedInRequestOrder()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string firstId = await AddMemoryAsync(mcpClient, "First content.", "First summary.");
+            string secondId = await AddMemoryAsync(mcpClient, "Second content.", "Second summary.");
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_many",
+                new Dictionary<string, object?> { ["ids"] = new List<string> { secondId, firstId } });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.IsError, Is.Not.True);
+                Assert.That(
+                    structured.GetProperty("memories").EnumerateArray().Select(memory =>
+                        memory.GetProperty("id").GetString()),
+                    Is.EqualTo([secondId, firstId]));
+                Assert.That(structured.GetProperty("count").GetInt32(), Is.EqualTo(2));
+                Assert.That(structured.GetProperty("missingIds").GetArrayLength(), Is.EqualTo(0));
+                Assert.That(structured.GetProperty("omittedIds").GetArrayLength(), Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public async Task GivenCommaSeparatedIds_WhenCallingGetMany_ThenTheyAreSplitAndTrimmed()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string firstId = await AddMemoryAsync(mcpClient, "First content.", "First summary.");
+            string secondId = await AddMemoryAsync(mcpClient, "Second content.", "Second summary.");
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_many",
+                new Dictionary<string, object?> { ["ids"] = new List<string> { $" {firstId}, {secondId} " } });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            Assert.That(structured.GetProperty("count").GetInt32(), Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task GivenDuplicateIds_WhenCallingGetMany_ThenEachMemoryAppearsOnce()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string identifier = await AddMemoryAsync(mcpClient, "Duplicate content.", "Duplicate summary.");
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_many",
+                new Dictionary<string, object?> { ["ids"] = new List<string> { identifier, $" {identifier} ", identifier } });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            Assert.That(structured.GetProperty("count").GetInt32(), Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task GivenUnknownIds_WhenCallingGetMany_ThenMissingIdsAreReturnedWithTheFoundMemories()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string identifier = await AddMemoryAsync(mcpClient, "Known content.", "Known summary.");
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_many",
+                new Dictionary<string, object?> { ["ids"] = new List<string> { identifier, "unknown-id" } });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.IsError, Is.Not.True);
+                Assert.That(structured.GetProperty("count").GetInt32(), Is.EqualTo(1));
+                Assert.That(
+                    structured.GetProperty("missingIds").EnumerateArray().Single().GetString(),
+                    Is.EqualTo("unknown-id"));
+            }
+        }
+
+        [TestCaseSource(nameof(InvalidIdCollections))]
+        public async Task GivenEmptyOrBlankIds_WhenCallingGetMany_ThenTheToolFails(IEnumerable<string> ids)
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_many",
+                new Dictionary<string, object?> { ["ids"] = ids });
+
+            Assert.That(result.IsError, Is.True);
+        }
+
+        [Test]
+        public async Task GivenIdsAboveConfiguredMaximum_WhenCallingGetMany_ThenTheToolFails()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string[] ids = [.. Enumerable.Range(1, 101).Select(index => $"id-{index}")];
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_many",
+                new Dictionary<string, object?> { ["ids"] = ids });
+
+            Assert.That(result.IsError, Is.True);
+        }
+
+        [Test]
+        public async Task GivenKnownIdsWhoseRecordsExceedTheResponseBudget_WhenCallingGetMany_ThenOmittedIdsAreReturned()
+        {
+            ReconfigureLimits(
+                new Dictionary<string, string>
+                {
+                    ["LimitsSettings:MaxResponseCharacters"] = "1000",
+                    ["LimitsSettings:MaxFullMemoryPageCharacters"] = "1000",
+                    ["LimitsSettings:MaxSummaryPageCharacters"] = "1000",
+                    ["LimitsSettings:MaxContentLength"] = "250"
+                });
+
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string content = new('b', 250);
+            string firstId = await AddMemoryAsync(mcpClient, content, "First summary.");
+            string secondId = await AddMemoryAsync(mcpClient, content, "Second summary.");
+            string thirdId = await AddMemoryAsync(mcpClient, content, "Third summary.");
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_many",
+                new Dictionary<string, object?> { ["ids"] = new List<string> { firstId, secondId, thirdId } });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(structured.GetProperty("count").GetInt32(), Is.EqualTo(1));
+                Assert.That(structured.GetProperty("omittedIds").GetArrayLength(), Is.EqualTo(2));
+                Assert.That(structured.GetProperty("missingIds").GetArrayLength(), Is.EqualTo(0));
+                Assert.That(
+                    structured.GetRawText().Length,
+                    Is.LessThanOrEqualTo(1000),
+                    "The batch response serialises above the maximum response size.");
+            }
+        }
+
+        [Test]
+        public async Task GivenBatchResult_WhenInspectingStructuredContent_ThenSummaryAndIdentifierCollectionsArePresent()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string identifier = await AddMemoryAsync(mcpClient, "Content.", "Summary.");
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_many",
+                new Dictionary<string, object?> { ["ids"] = new List<string> { identifier, "missing-id" } });
+            JsonElement memory = result.StructuredContent!.Value.GetProperty("memories")[0];
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(memory.GetProperty("summary").GetString(), Is.EqualTo("Summary."));
+                Assert.That(result.StructuredContent!.Value.TryGetProperty("missingIds", out _), Is.True);
+                Assert.That(result.StructuredContent!.Value.TryGetProperty("omittedIds", out _), Is.True);
+                Assert.That(result.StructuredContent!.Value.TryGetProperty("page", out _), Is.False);
+            }
+        }
+
+        private static IEnumerable<IEnumerable<string>> InvalidIdCollections =>
+        [
+            [],
+            [""],
+            [" "],
+            [","]
+        ];
+
+        [Test]
+        public async Task GivenTheSameIds_WhenCallingBatchMcpAndRest_ThenEquivalentRecordsAreReturned()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string identifier = await AddMemoryAsync(mcpClient, "Equivalent content.", "Equivalent summary.");
+
+            CallToolResult mcpResult = await mcpClient.CallToolAsync(
+                "memory_get_many",
+                new Dictionary<string, object?> { ["ids"] = new List<string> { identifier } });
+            JsonElement mcpMemory = mcpResult.StructuredContent!.Value.GetProperty("memories")[0];
+
+            using HttpRequestMessage request = CreateAuthenticatedRequest(
+                HttpMethod.Get,
+                $"/Memories/batch?ids={identifier}");
+            using HttpResponseMessage restResponse = await client.SendAsync(request);
+            using JsonDocument restDocument = JsonDocument.Parse(await restResponse.Content.ReadAsStringAsync());
+            JsonElement restMemory = restDocument.RootElement.GetProperty("content").GetProperty("memories")[0];
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(mcpResult.IsError, Is.Not.True);
+                Assert.That(restResponse.IsSuccessStatusCode, Is.True);
+                Assert.That(mcpMemory.GetProperty("id").GetString(), Is.EqualTo(restMemory.GetProperty("id").GetString()));
+                Assert.That(mcpMemory.GetProperty("content").GetString(), Is.EqualTo(restMemory.GetProperty("content").GetString()));
+                Assert.That(mcpMemory.GetProperty("summary").GetString(), Is.EqualTo(restMemory.GetProperty("summary").GetString()));
+            }
+        }
+
+        private HttpRequestMessage CreateAuthenticatedRequest(
+            HttpMethod method,
+            string requestUri)
+        {
+            HttpRequestMessage request = new(method, requestUri);
+            request.Headers.Authorization = new("Bearer", "test-api-key");
+            return request;
         }
 
         private static async Task<List<string>> AddLargeMemoryCollectionAsync(McpClient mcpClient)

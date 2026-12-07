@@ -155,6 +155,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Read tools** | Empty collection page and zero totals, service page order and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
 | **Summary tool** | Default and explicit pagination, per-field summary mapping, legacy empty summary, first budget-safe page with `hasMore`/`nextPage`, concatenated pages within the response budget, serialisation contract with no `content`/`source`/`confidence`, page and page-size validation before the service call, retrieval failure identity |
 | **Paging** | Omitted pagination maps the first budget-safe page and metadata, `hasMore`/`nextPage` on continuation pages, last page has `nextPage = null`, default and custom maximum page size rejected before the service call, a seeded 49-record collection serialises within the response budget, concatenated pages return every record exactly once |
+| **Batch tool** | Request-order results, comma-separated splitting and trimming, duplicate collapsing, missing identifiers alongside found records, empty/blank and over-limit identifier validation before the service call, response-budget omissions, camel-case batch contract (`memories`, `count`, `missingIds`, `omittedIds`) |
 | **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, confidence and identifier validation |
 | **Limits** | Default and custom summary limits, custom content limit, validation before any service call |
 | **Serialisation** | Memory contract (`id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence`) and collection contract (`memories`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) camel-case contracts; summary contract (`id`, `createdDateTime`, `updatedDateTime`, `summary`) and summary collection contract (`summaries`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) |
@@ -195,7 +196,7 @@ GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
-├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries and structured content
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, batch retrieval and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
@@ -452,6 +453,17 @@ public void TearDown()
 | `GivenManyMemories_WhenCallingGetSummaries_ThenTheFirstBudgetSafePageIsReturnedWithHasMoreAndNextPage` | Summary pages obey the character budget and expose continuation metadata |
 | `GivenEverySummaryPage_WhenCallingGetSummaries_ThenTheSerialisedResponseStaysWithinTheBudget` | Every summary page serialises within `maxResponseCharacters` |
 | `GivenPageSizeAboveConfiguredMaximum_WhenCallingGetSummaries_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingGetManySchema_ThenIdsIsARequiredArray` | `memory_get_many` exposes a required `ids` array in its schema |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingGetManyAnnotations_ThenItIsReadOnlyAndIdempotent` | `memory_get_many` is read-only and idempotent |
+| `GivenKnownIds_WhenCallingGetMany_ThenMemoriesAreReturnedInRequestOrder` | Requested records are returned in request order with count and identifier collections |
+| `GivenCommaSeparatedIds_WhenCallingGetMany_ThenTheyAreSplitAndTrimmed` | A comma-separated `ids` value is split and trimmed |
+| `GivenDuplicateIds_WhenCallingGetMany_ThenEachMemoryAppearsOnce` | Duplicates are collapsed |
+| `GivenUnknownIds_WhenCallingGetMany_ThenMissingIdsAreReturnedWithTheFoundMemories` | Unknown identifiers are reported in `missingIds` |
+| `GivenEmptyOrBlankIds_WhenCallingGetMany_ThenTheToolFails` | Empty or blank identifier collections produce a tool error |
+| `GivenIdsAboveConfiguredMaximum_WhenCallingGetMany_ThenTheToolFails` | More than the configured identifier maximum produces a tool error |
+| `GivenKnownIdsWhoseRecordsExceedTheResponseBudget_WhenCallingGetMany_ThenOmittedIdsAreReturned` | Records beyond the response budget are reported in `omittedIds` and the response stays within the budget |
+| `GivenBatchResult_WhenInspectingStructuredContent_ThenSummaryAndIdentifierCollectionsArePresent` | Batch records include `summary`; the response carries `missingIds` and `omittedIds` and no pagination metadata |
+| `GivenTheSameIds_WhenCallingBatchMcpAndRest_ThenEquivalentRecordsAreReturned` | Batch MCP and REST results are equivalent for the same input |
 
 ---
 

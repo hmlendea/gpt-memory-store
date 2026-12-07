@@ -39,5 +39,28 @@ namespace GptMemoryStore.ArchitectureTests
 
             Assert.That(violations, Has.Length.EqualTo(expectedCount));
         }
+
+        [TestCase("[McpServerTool] public string GetMany(string[] ids) => string.Join(',', ids);", 0)]
+        [TestCase("[McpServerTool] public string[] GetValues() => [];", 0)]
+        [TestCase("public string GetMany(string[] ids) => string.Join(',', ids);", 1)]
+        public void GivenMcpServerToolMethods_WhenCheckingCollectionContracts_ThenTheArrayExceptionIsNarrowlyApplied(
+            string method,
+            int expectedCount)
+        {
+            string source = "using System.Collections.Generic; using ModelContextProtocol.Server; " +
+                "namespace GptMemoryStore { public sealed class MemoryTools { " +
+                method + " } }";
+            SyntaxTree tree = CSharpSyntaxTree.ParseText(source);
+            CSharpCompilation compilation = ArchitectureTestSources.Compilations["GptMemoryStore"]
+                .RemoveAllSyntaxTrees().AddSyntaxTrees(tree);
+
+            Assert.That(compilation.GetDiagnostics().Where(diagnostic =>
+                diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty);
+
+            string[] violations = [.. SpecialisedConventionRules.Check(tree, compilation.GetSemanticModel(tree))
+                .Where(reason => reason.Contains("collection parameters", StringComparison.Ordinal))];
+
+            Assert.That(violations, Has.Length.EqualTo(expectedCount));
+        }
     }
 }

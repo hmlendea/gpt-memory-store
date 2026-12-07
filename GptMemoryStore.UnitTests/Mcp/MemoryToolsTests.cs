@@ -36,6 +36,10 @@ namespace GptMemoryStore.UnitTests.Mcp
         [
             "summaries", "count", "page", "pageSize", "totalCount", "totalPages", "hasMore", "nextPage"
         ];
+        private static readonly string[] expectedBatchProperties =
+        [
+            "memories", "count", "missingIds", "omittedIds"
+        ];
         private static readonly string[] expectedOrder =
         [
             "updated-newer-creation", "updated-older-creation", "older-update", "newer-creation", "older-creation"
@@ -812,6 +816,185 @@ namespace GptMemoryStore.UnitTests.Mcp
             }
         }
 
+        [Test]
+        public void GivenKnownIds_WhenCallingGetMany_ThenMemoriesAreReturnedInRequestOrder()
+        {
+            GptMemory first = BuildMemory("id-613");
+            GptMemory second = BuildMemory("id-873");
+            serviceMock.Setup(service => service.Get(It.Is<IEnumerable<string>>(ids =>
+                    string.Join(',', ids) == "id-613,id-873")))
+                .Returns(new MemoryBatchResult
+                {
+                    Memories = [first, second],
+                    MissingIds = [],
+                    OmittedIds = []
+                });
+
+            MemoryBatchToolResult result = tools.GetMany(serviceMock.Object, ["id-613", "id-873"]);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Memories.Select(memory => memory.Id), Is.EqualTo(["id-613", "id-873"]));
+                Assert.That(result.Count, Is.EqualTo(2));
+                Assert.That(result.MissingIds, Is.Empty);
+                Assert.That(result.OmittedIds, Is.Empty);
+            }
+
+            serviceMock.Verify(
+                service => service.Get(It.Is<IEnumerable<string>>(ids =>
+                    string.Join(',', ids) == "id-613,id-873")),
+                Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenCommaSeparatedIds_WhenCallingGetMany_ThenTheyAreSplitAndTrimmed()
+        {
+            serviceMock.Setup(service => service.Get(It.Is<IEnumerable<string>>(ids =>
+                    string.Join(',', ids) == "id-613,id-873,id-1024")))
+                .Returns(new MemoryBatchResult());
+
+            MemoryBatchToolResult result = tools.GetMany(serviceMock.Object, [" id-613, id-873 ", "id-1024"]);
+
+            Assert.That(result.Count, Is.Zero);
+            serviceMock.Verify(
+                service => service.Get(It.Is<IEnumerable<string>>(ids =>
+                    string.Join(',', ids) == "id-613,id-873,id-1024")),
+                Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenDuplicateIds_WhenCallingGetMany_ThenEachMemoryAppearsOnce()
+        {
+            serviceMock.Setup(service => service.Get(It.Is<IEnumerable<string>>(ids =>
+                    string.Join(',', ids) == "id-613,id-873")))
+                .Returns(new MemoryBatchResult { Memories = [BuildMemory("id-613"), BuildMemory("id-873")] });
+
+            MemoryBatchToolResult result = tools.GetMany(serviceMock.Object, ["id-613", " id-613 ", "id-873"]);
+
+            Assert.That(result.Count, Is.EqualTo(2));
+            serviceMock.Verify(
+                service => service.Get(It.Is<IEnumerable<string>>(ids =>
+                    string.Join(',', ids) == "id-613,id-873")),
+                Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenUnknownIds_WhenCallingGetMany_ThenMissingIdsAreReturnedWithTheFoundMemories()
+        {
+            serviceMock.Setup(service => service.Get(It.IsAny<IEnumerable<string>>()))
+                .Returns(new MemoryBatchResult
+                {
+                    Memories = [BuildMemory("id-613")],
+                    MissingIds = ["unknown-id"],
+                    OmittedIds = []
+                });
+
+            MemoryBatchToolResult result = tools.GetMany(serviceMock.Object, ["id-613", "unknown-id"]);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Memories.Select(memory => memory.Id), Is.EqualTo(["id-613"]));
+                Assert.That(result.MissingIds, Is.EqualTo(["unknown-id"]));
+            }
+
+            serviceMock.Verify(service => service.Get(It.IsAny<IEnumerable<string>>()), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [TestCaseSource(nameof(InvalidIds))]
+        public void GivenEmptyOrBlankIds_WhenCallingGetMany_ThenTheToolFailsWithoutAControllerRoundTrip(
+            IEnumerable<string> ids)
+        {
+            string[] identifierArray = [.. ids];
+
+            Assert.That(
+                () => tools.GetMany(serviceMock.Object, identifierArray),
+                Throws.InstanceOf<ArgumentException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenIdsAboveDefaultMaximum_WhenCallingGetMany_ThenTheToolFails()
+        {
+            string[] ids = [.. Enumerable.Range(1, 101).Select(index => $"id-{index}")];
+
+            Assert.That(
+                () => tools.GetMany(serviceMock.Object, ids),
+                Throws.InstanceOf<ArgumentException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenIdsAboveCustomMaximum_WhenCallingGetMany_ThenTheToolFails()
+        {
+            MemoryTools customTools = new(new MemoryLimits { MaxBatchIdentifiers = 2 });
+
+            Assert.That(
+                () => customTools.GetMany(serviceMock.Object, ["id-1", "id-2", "id-3"]),
+                Throws.InstanceOf<ArgumentException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenKnownIdsWhoseRecordsExceedTheResponseBudget_WhenCallingGetMany_ThenOmittedIdsAreReturned()
+        {
+            serviceMock.Setup(service => service.Get(It.IsAny<IEnumerable<string>>()))
+                .Returns(new MemoryBatchResult
+                {
+                    Memories = [BuildMemory("id-613")],
+                    MissingIds = [],
+                    OmittedIds = ["id-873"]
+                });
+
+            MemoryBatchToolResult result = tools.GetMany(serviceMock.Object, ["id-613", "id-873"]);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Count, Is.EqualTo(1));
+                Assert.That(result.OmittedIds, Is.EqualTo(["id-873"]));
+            }
+
+            serviceMock.Verify(service => service.Get(It.IsAny<IEnumerable<string>>()), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenBatchResult_WhenSerialisingTheToolResult_ThenTheCamelCaseContractIsPreserved()
+        {
+            serviceMock.Setup(service => service.Get(It.IsAny<IEnumerable<string>>()))
+                .Returns(new MemoryBatchResult
+                {
+                    Memories = [BuildMemory("id-613")],
+                    MissingIds = ["missing-id"],
+                    OmittedIds = ["omitted-id"]
+                });
+
+            MemoryBatchToolResult result = tools.GetMany(serviceMock.Object, ["id-613"]);
+            JsonElement document = JsonSerializer.SerializeToElement(result, serializerOptions);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(
+                    document.EnumerateObject().Select(property => property.Name),
+                    Is.EqualTo(expectedBatchProperties));
+                Assert.That(document.GetProperty("memories").GetArrayLength(), Is.EqualTo(1));
+                Assert.That(document.GetProperty("count").GetInt32(), Is.EqualTo(1));
+                Assert.That(document.GetProperty("missingIds").EnumerateArray().Single().GetString(), Is.EqualTo("missing-id"));
+                Assert.That(document.GetProperty("omittedIds").EnumerateArray().Single().GetString(), Is.EqualTo("omitted-id"));
+            }
+        }
+
+        private static IEnumerable<IEnumerable<string>> InvalidIds =>
+        [
+            [],
+            [""],
+            [" "],
+            [","]
+        ];
+
         private static GptMemory BuildMemory(string id) => new()
         {
             Id = id,
@@ -822,8 +1005,7 @@ namespace GptMemoryStore.UnitTests.Mcp
         };
 
         private static GptMemorySummary BuildSummary(string id) => new()
-        {
-            Id = id,
+        {            Id = id,
             CreatedDateTime = new(2012, 9, 5, 10, 30, 0, TimeSpan.Zero),
             Summary = "Solaire of Astora enjoys Dark Souls."
         };

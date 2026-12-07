@@ -25,12 +25,15 @@ namespace GptMemoryStore.ArchitectureTests
         {
             if (node is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is IMethodSymbol symbol)
             {
+                bool isMcpServerTool = IsMcpServerTool(method, model);
+
                 foreach (ITypeSymbol contractType in symbol.Parameters.Select(parameter => parameter.Type).Append(symbol.ReturnType))
                 {
                     if (contractType.SpecialType != SpecialType.System_String &&
                         (contractType is IArrayTypeSymbol || contractType is INamedTypeSymbol named &&
                          named.AllInterfaces.Any(contract => contract.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)) &&
                         contractType.OriginalDefinition.SpecialType != SpecialType.System_Collections_Generic_IEnumerable_T &&
+                        !isMcpServerTool &&
                         !IsFrameworkCollectionContract(symbol, contractType, model.Compilation))
                     {
                         yield return $"{symbol.Name}: collection parameters and returns must use IEnumerable<T>.";
@@ -117,6 +120,17 @@ namespace GptMemoryStore.ArchitectureTests
                 yield return $"Use the built-in lowercase alias rather than {identifier.Identifier.ValueText}.";
             }
         }
+
+        private static bool IsMcpServerTool(
+            MethodDeclarationSyntax method,
+            SemanticModel model)
+            => method.AttributeLists
+                .SelectMany(list => list.Attributes)
+                .Any(attribute => model.GetSymbolInfo(attribute).Symbol is IMethodSymbol constructor &&
+                    string.Equals(
+                        constructor.ContainingType.ToDisplayString(),
+                        "ModelContextProtocol.Server.McpServerToolAttribute",
+                        StringComparison.Ordinal));
 
         private static bool IsFrameworkCollectionContract(
             IMethodSymbol method,
