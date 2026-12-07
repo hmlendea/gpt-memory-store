@@ -2,7 +2,7 @@
 
 # Privacy and Personal Data
 
-This document describes how GPT Memory Store handles personal data when deployed as a self-hosted ASP.NET Core REST API. The application persists shared memories for GPT Actions and other API clients in a local JSON file. No data is transmitted to the project maintainers or any external service by default.
+This document describes how NuxAI Memory Store handles personal data when deployed as a self-hosted ASP.NET Core REST API. The application persists shared memories for GPT Actions and other API clients in a local JSON file. No data is transmitted to the project maintainers or any external service by default.
 
 **Information reviewed:** 2026-10-06
 
@@ -20,11 +20,11 @@ This document describes how GPT Memory Store handles personal data when deployed
 
 ## 🔎 What This Document Covers
 
-This document describes how GPT Memory Store at https://github.com/hmlendea/gpt-memory-store handles personal data. It covers the application behaviour and verified integrations described below. Where the software is self-hosted, the instance operator may have separate responsibilities described below.
+This document describes how NuxAI Memory Store at https://github.com/hmlendea/nuxai-memory-store handles personal data. It covers the application behaviour and verified integrations described below. Where the software is self-hosted, the instance operator may have separate responsibilities described below.
 
 ## 🏠 Self-Hosted Deployments
 
-GPT Memory Store is designed for self-hosted deployment. The instance operator controls the application's configuration, local storage, logs, backups, access controls, retention, and request handling. The project maintainers do not operate a hosted service and do not receive data from self-hosted instances.
+NuxAI Memory Store is designed for self-hosted deployment. The instance operator controls the application's configuration, local storage, logs, backups, access controls, retention, and request handling. The project maintainers do not operate a hosted service and do not receive data from self-hosted instances.
 
 The application has no built-in telemetry, update checks, crash reporting, or external authentication integrations that transmit data to the project maintainers or third parties. All data processing occurs within the operator's infrastructure.
 
@@ -79,10 +79,10 @@ The application has no built-in external data transfers except the optional OAut
 
 ## 🔄 Document Changes
 
-Update this document when application data flows, storage, integrations, or deployment responsibilities change. The current version is published at https://github.com/hmlendea/gpt-memory-store/blob/master/PRIVACY.md.
+Update this document when application data flows, storage, integrations, or deployment responsibilities change. The current version is published at https://github.com/hmlendea/nuxai-memory-store/blob/master/PRIVACY.md.
 
 ## 📬 Contact
 
-For questions about application data handling, contact the project maintainers via GitHub issues at https://github.com/hmlendea/gpt-memory-store/issues. For a self-hosted instance, contact the instance operator, unless the project explicitly handles the request. Include the deployment identifier or configuration details if relevant; do not send passwords, access tokens, or other secrets.
+For questions about application data handling, contact the project maintainers via GitHub issues at https://github.com/hmlendea/nuxai-memory-store/issues. For a self-hosted instance, contact the instance operator, unless the project explicitly handles the request. Include the deployment identifier or configuration details if relevant; do not send passwords, access tokens, or other secrets.
 
 <!-- END PRIVACY TEMPLATE IMMUTABLE -->

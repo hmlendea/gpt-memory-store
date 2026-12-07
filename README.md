@@ -1,12 +1,12 @@
 [![Donate](https://img.shields.io/badge/-%E2%99%A5%20Donate-%23ff69b4)](https://hmlendea.go.ro/funding)
-[![Latest Release](https://img.shields.io/github/v/release/hmlendea/gpt-memory-store)](https://github.com/hmlendea/gpt-memory-store/releases/latest)
-[![Build Status](https://github.com/hmlendea/gpt-memory-store/actions/workflows/dotnet.yml/badge.svg)](https://github.com/hmlendea/gpt-memory-store/actions/workflows/dotnet.yml)
-[![Security Scan](https://github.com/hmlendea/gpt-memory-store/actions/workflows/security.yml/badge.svg)](https://github.com/hmlendea/gpt-memory-store/actions/workflows/security.yml)
-[![License](https://img.shields.io/github/license/hmlendea/gpt-memory-store)](https://github.com/hmlendea/gpt-memory-store/blob/master/LICENSE)
+[![Latest Release](https://img.shields.io/github/v/release/hmlendea/nuxai-memory-store)](https://github.com/hmlendea/nuxai-memory-store/releases/latest)
+[![Build Status](https://github.com/hmlendea/nuxai-memory-store/actions/workflows/dotnet.yml/badge.svg)](https://github.com/hmlendea/nuxai-memory-store/actions/workflows/dotnet.yml)
+[![Security Scan](https://github.com/hmlendea/nuxai-memory-store/actions/workflows/security.yml/badge.svg)](https://github.com/hmlendea/nuxai-memory-store/actions/workflows/security.yml)
+[![License](https://img.shields.io/github/license/hmlendea/nuxai-memory-store)](https://github.com/hmlendea/nuxai-memory-store/blob/master/LICENSE)
 
-# GPT Memory Store
+# NuxAI Memory Store
 
-GPT Memory Store is an ASP.NET Core REST API that persists shared memories for GPT Actions and other API clients in a local JSON file.
+NuxAI Memory Store is an ASP.NET Core REST API that persists shared memories for GPT Actions and other API clients in a local JSON file.
 
 ## 📑 Table of Contents
 
@@ -71,7 +71,7 @@ After configuring the API key and starting the service at `http://127.0.0.1:5081
 ```bash
 curl --request POST \
   --url "http://127.0.0.1:5081/Memories" \
-  --header "Authorization: Bearer ${GPT_MEMORY_STORE_API_KEY}" \
+  --header "Authorization: Bearer ${NUXAI_MEMORY_STORE_API_KEY}" \
   --header "Content-Type: application/json" \
   --data '{
     "content": "The user prefers concise technical responses.",
@@ -111,14 +111,14 @@ The optional MCP tools expose the same summaries and tags: `memory_add` and `mem
 
 ## 📦 Installation
 
-[![Obtain it from GitHub](https://raw.githubusercontent.com/hmlendea/readme-assets/master/badges/stores/github.png)](https://github.com/hmlendea/gpt-memory-store/releases)
+[![Obtain it from GitHub](https://raw.githubusercontent.com/hmlendea/readme-assets/master/badges/stores/github.png)](https://github.com/hmlendea/nuxai-memory-store/releases)
 
 ### Manual Installation
 
-1. Download the archive corresponding to your operating system and processor from the [latest release](https://github.com/hmlendea/gpt-memory-store/releases/latest).
+1. Download the archive corresponding to your operating system and processor from the [latest release](https://github.com/hmlendea/nuxai-memory-store/releases/latest).
 2. Extract the archive into its permanent directory.
 3. Configure the API key through a trusted secret source as described below.
-4. Start the included `GptMemoryStore` executable from the extracted directory.
+4. Start the included `NuxAiMemoryStore` executable from the extracted directory.
 
 Release archives are published for Linux (`arm`, `arm64`, and `x64`), macOS (`arm64` and `x64`), and Windows (`arm64` and `x64`).
 
@@ -130,7 +130,7 @@ The application binds its settings during startup through the standard ASP.NET C
 
 | File | Scope | Purpose |
 |------|-------|---------|
-| `GptMemoryStore/appsettings.json` | Application | Defines authorisation, JSON persistence, limits, and file logging settings |
+| `NuxAiMemoryStore/appsettings.json` | Application | Defines authorisation, JSON persistence, limits, and file logging settings |
 
 ### Settings
 
@@ -197,7 +197,7 @@ See [PRIVACY.md](PRIVACY.md) for a complete description of data handling, storag
 | Operation status and context | Diagnostics and operational records | Configured log file when file output is active | No retention policy is configured by this project | File output is optional |
 | OAuth token claims used for MCP authentication | Authorise MCP requests; tokens are validated by the application and not persisted by it | Process memory only | Request lifetime | Required only when MCP is enabled |
 
-Structured log context can include memory identifiers, content, source, confidence, and collection counts. Memory summaries and tag values are never written to logs; create and update operations record only their lengths and tag counts. Do not store sensitive personal data unless the deployment protects both the memory store and logs appropriately.- The configured OAuth authority receives authentication requests according to its own policy. GPT Memory Store validates tokens as a resource server and does not issue tokens or persist token claims.
+Structured log context can include memory identifiers, content, source, confidence, and collection counts. Memory summaries and tag values are never written to logs; create and update operations record only their lengths and tag counts. Do not store sensitive personal data unless the deployment protects both the memory store and logs appropriately.- The configured OAuth authority receives authentication requests according to its own policy. NuxAI Memory Store validates tokens as a resource server and does not issue tokens or persist token claims.
 ### Data Locations
 
 | Platform or Scope | Location | Contents |
@@ -216,8 +216,8 @@ Both locations can be revised through configuration.
 ### Setup
 
 ```bash
-git clone https://github.com/hmlendea/gpt-memory-store.git
-cd gpt-memory-store
+git clone https://github.com/hmlendea/nuxai-memory-store.git
+cd nuxai-memory-store
 dotnet restore
 ```
 
@@ -234,7 +234,7 @@ MCP remains disabled unless explicitly enabled with an HTTPS OAuth authority and
 Set `SecuritySettings__ApiKey` in the process environment, then execute:
 
 ```bash
-dotnet run --project GptMemoryStore -- --urls "http://127.0.0.1:5081"
+dotnet run --project NuxAiMemoryStore -- --urls "http://127.0.0.1:5081"
 ```
 
 ### Test
@@ -248,7 +248,7 @@ dotnet test --no-build --verbosity normal
 The integration suite starts the API with an isolated temporary JSON store and exercises the HTTP contract:
 
 ```bash
-dotnet test GptMemoryStore.IntegrationTests/GptMemoryStore.IntegrationTests.csproj
+dotnet test NuxAiMemoryStore.IntegrationTests/NuxAiMemoryStore.IntegrationTests.csproj
 ```
 
 ### Continuous Integration
@@ -265,9 +265,9 @@ The workflow downloads and executes the external release helper from `https://ra
 
 | Workflow | Purpose | What it does |
 |----------|---------|--------------|
-| [ .NET ](https://github.com/hmlendea/gpt-memory-store/blob/master/.github/workflows/dotnet.yml) | Continuous integration | Restores dependencies, builds the solution, and runs tests for pushes and pull requests to `master`. |
-| [ GitHub Release ](https://github.com/hmlendea/gpt-memory-store/blob/master/.github/workflows/github-release.yml) | Release packaging | Builds runtime archives when a release is published and uploads them as release assets. |
-| [ Security ](https://github.com/hmlendea/gpt-memory-store/blob/master/.github/workflows/security.yml) | Security analysis | Runs dependency vulnerability scanning and CodeQL analysis for pushes, pull requests, and the scheduled scan. |
+| [ .NET ](https://github.com/hmlendea/nuxai-memory-store/blob/master/.github/workflows/dotnet.yml) | Continuous integration | Restores dependencies, builds the solution, and runs tests for pushes and pull requests to `master`. |
+| [ GitHub Release ](https://github.com/hmlendea/nuxai-memory-store/blob/master/.github/workflows/github-release.yml) | Release packaging | Builds runtime archives when a release is published and uploads them as release assets. |
+| [ Security ](https://github.com/hmlendea/nuxai-memory-store/blob/master/.github/workflows/security.yml) | Security analysis | Runs dependency vulnerability scanning and CodeQL analysis for pushes, pull requests, and the scheduled scan. |
 
 ## 🗂️ Project Structure
 
@@ -277,22 +277,22 @@ The solution separates the ASP.NET Core service from its NUnit test project. Wit
 
 | Project | Type | Purpose |
 |---------|------|---------|
-| `GptMemoryStore/GptMemoryStore.csproj` | ASP.NET Core web API | Hosts the memory endpoints, application services, persistence, and logging configuration |
-| `GptMemoryStore.UnitTests/GptMemoryStore.UnitTests.csproj` | NUnit test project | Verifies memory-service and API-response behaviour |
-| `GptMemoryStore.IntegrationTests/GptMemoryStore.IntegrationTests.csproj` | NUnit integration-test project | Verifies the hosted HTTP API, authorisation, persistence, and CRUD paths |
+| `NuxAiMemoryStore/NuxAiMemoryStore.csproj` | ASP.NET Core web API | Hosts the memory endpoints, application services, persistence, and logging configuration |
+| `NuxAiMemoryStore.UnitTests/NuxAiMemoryStore.UnitTests.csproj` | NUnit test project | Verifies memory-service and API-response behaviour |
+| `NuxAiMemoryStore.IntegrationTests/NuxAiMemoryStore.IntegrationTests.csproj` | NUnit integration-test project | Verifies the hosted HTTP API, authorisation, persistence, and CRUD paths |
 
 ### Directories
 
 | Directory | Purpose |
 |-----------|---------|
-| `GptMemoryStore/Api` | Controllers and HTTP request/response contracts |
-| `GptMemoryStore/Configuration` | Strongly typed MCP, persistence, limits and security settings |
-| `GptMemoryStore/Mcp` | MCP tools, transport registration and OAuth resource protection |
-| `GptMemoryStore/DataAccess` | File-persistence data objects |
-| `GptMemoryStore/Service` | Memory operations, domain models, and mappings |
-| `GptMemoryStore/Logging` | Structured operation and context identifiers |
-| `GptMemoryStore.UnitTests` | Unit tests for service and response behaviour |
-| `GptMemoryStore.IntegrationTests` | HTTP integration tests using an isolated application host and JSON store |
+| `NuxAiMemoryStore/Api` | Controllers and HTTP request/response contracts |
+| `NuxAiMemoryStore/Configuration` | Strongly typed MCP, persistence, limits and security settings |
+| `NuxAiMemoryStore/Mcp` | MCP tools, transport registration and OAuth resource protection |
+| `NuxAiMemoryStore/DataAccess` | File-persistence data objects |
+| `NuxAiMemoryStore/Service` | Memory operations, domain models, and mappings |
+| `NuxAiMemoryStore/Logging` | Structured operation and context identifiers |
+| `NuxAiMemoryStore.UnitTests` | Unit tests for service and response behaviour |
+| `NuxAiMemoryStore.IntegrationTests` | HTTP integration tests using an isolated application host and JSON store |
 
 ## 🏛️ Architecture
 
@@ -300,7 +300,7 @@ The solution separates the ASP.NET Core service from its NUnit test project. Wit
 
 ## 🚢 Deployment
 
-GPT Memory Store is a self-hosted service. Supply the API key through the deployment platform's secret provider, grant the process write access to the configured data and log locations, and place the HTTP endpoint behind appropriately configured HTTPS transport.
+NuxAI Memory Store is a self-hosted service. Supply the API key through the deployment platform's secret provider, grant the process write access to the configured data and log locations, and place the HTTP endpoint behind appropriately configured HTTPS transport.
 
 Persist the configured JSON store independently of the release directory so replacing the application does not discard memory records.
 
@@ -333,7 +333,7 @@ Report vulnerabilities according to the [security policy](SECURITY.md). Please r
 
 ## 💝 Project Engagement
 
-Discovered a problem or have a suggestion? [Open an issue](https://github.com/hmlendea/gpt-memory-store/issues)!
+Discovered a problem or have a suggestion? [Open an issue](https://github.com/hmlendea/nuxai-memory-store/issues)!
 
 If you find this project useful, consider [funding it](https://hmlendea.go.ro/funding) or starring ⭐️ it on GitHub!
 

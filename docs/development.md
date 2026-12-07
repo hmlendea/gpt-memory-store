@@ -1,6 +1,6 @@
 # Development Guide
 
-This document covers development setup, workflows, and conventions for GPT Memory Store.
+This document covers development setup, workflows, and conventions for NuxAI Memory Store.
 
 ## Prerequisites
 
@@ -20,8 +20,8 @@ Optional:
 
 ```bash
 # Clone repository
-git clone https://github.com/hmlendea/gpt-memory-store.git
-cd gpt-memory-store
+git clone https://github.com/hmlendea/nuxai-memory-store.git
+cd nuxai-memory-store
 
 # Restore dependencies
 dotnet restore
@@ -38,8 +38,8 @@ dotnet test --verbosity normal
 ## Project Structure
 
 ```
-gpt-memory-store/
-├── GptMemoryStore/                    # Main ASP.NET Core application
+nuxai-memory-store/
+├── NuxAiMemoryStore/                    # Main ASP.NET Core application
 │   ├── Api/
 │   │   ├── Controllers/               # HTTP endpoints
 │   │   ├── Requests/                  # Request DTOs
@@ -56,10 +56,10 @@ gpt-memory-store/
 │   ├── Program.cs                     # Host entry point
 │   ├── ServiceCollectionExtensions.cs # DI composition
 │   └── Startup.cs                     # Middleware, services, store init
-├── GptMemoryStore.UnitTests/          # Unit tests (NUnit + Moq)
+├── NuxAiMemoryStore.UnitTests/          # Unit tests (NUnit + Moq)
 │   ├── Api/Responses/                 # Response DTO tests
 │   └── Service/                       # MemoryService tests
-├── GptMemoryStore.IntegrationTests/   # Integration tests (NUnit + WebApplicationFactory)
+├── NuxAiMemoryStore.IntegrationTests/   # Integration tests (NUnit + WebApplicationFactory)
 │   ├── IntegrationTestApplicationFactory.cs
 │   ├── McpAuthenticationTests.cs
 │   ├── McpProtocolIntegrationTests.cs
@@ -74,7 +74,7 @@ gpt-memory-store/
 ├── PRIVACY.md                         # Data handling documentation
 ├── SECURITY.md                        # Security policy
 ├── README.md                          # Project overview
-└── GptMemoryStore.slnx                # Solution file
+└── NuxAiMemoryStore.slnx                # Solution file
 ```
 
 ---
@@ -88,10 +88,10 @@ gpt-memory-store/
 export SecuritySettings__ApiKey="dev-api-key"
 
 # Run with hot reload (if using watch)
-dotnet watch run --project GptMemoryStore -- --urls "http://127.0.0.1:5081"
+dotnet watch run --project NuxAiMemoryStore -- --urls "http://127.0.0.1:5081"
 
 # Or standard run
-dotnet run --project GptMemoryStore -- --urls "http://127.0.0.1:5081"
+dotnet run --project NuxAiMemoryStore -- --urls "http://127.0.0.1:5081"
 ```
 
 ### With Custom Configuration
@@ -103,19 +103,19 @@ export NuciLoggerSettings__LogFilePath="dev-logfile.log"
 export NuciLoggerSettings__IsFileOutputEnabled="true"
 export ASPNETCORE_ENVIRONMENT=Development
 
-dotnet run --project GptMemoryStore
+dotnet run --project NuxAiMemoryStore
 ```
 
 ### Using User Secrets (Recommended for Development)
 
 ```bash
-cd GptMemoryStore
+cd NuxAiMemoryStore
 dotnet user-secrets init
 dotnet user-secrets set "SecuritySettings__ApiKey" "dev-api-key"
 dotnet user-secrets set "DataStoreSettings__MemoryStorePath" "Data/dev-memories.json"
 dotnet user-secrets set "NuciLoggerSettings__IsFileOutputEnabled" "false"
 
-dotnet run --project GptMemoryStore
+dotnet run --project NuxAiMemoryStore
 ```
 
 ---
@@ -126,27 +126,27 @@ dotnet run --project GptMemoryStore
 
 ```bash
 # Run all unit tests
-dotnet test GptMemoryStore.UnitTests/GptMemoryStore.UnitTests.csproj --verbosity normal
+dotnet test NuxAiMemoryStore.UnitTests/NuxAiMemoryStore.UnitTests.csproj --verbosity normal
 
 # Run specific test class
-dotnet test GptMemoryStore.UnitTests/GptMemoryStore.UnitTests.csproj --filter "FullyQualifiedName~MemoryServiceTests"
+dotnet test NuxAiMemoryStore.UnitTests/NuxAiMemoryStore.UnitTests.csproj --filter "FullyQualifiedName~MemoryServiceTests"
 
 # Run specific test
-dotnet test GptMemoryStore.UnitTests/GptMemoryStore.UnitTests.csproj --filter "FullyQualifiedName~GivenValidMemory_WhenCreating_ThenRepositoryAddIsCalledWithCorrectData"
+dotnet test NuxAiMemoryStore.UnitTests/NuxAiMemoryStore.UnitTests.csproj --filter "FullyQualifiedName~GivenValidMemory_WhenCreating_ThenRepositoryAddIsCalledWithCorrectData"
 ```
 
 ### Integration Tests
 
 ```bash
 # Run integration tests (uses isolated temp directories)
-dotnet test GptMemoryStore.IntegrationTests/GptMemoryStore.IntegrationTests.csproj --verbosity normal
+dotnet test NuxAiMemoryStore.IntegrationTests/NuxAiMemoryStore.IntegrationTests.csproj --verbosity normal
 ```
 
 ### MCP Tests
 
 ```bash
 # Run OAuth discovery, challenge, scope and protocol-client tests
-dotnet test GptMemoryStore.IntegrationTests/GptMemoryStore.IntegrationTests.csproj --filter "FullyQualifiedName~Mcp"
+dotnet test NuxAiMemoryStore.IntegrationTests/NuxAiMemoryStore.IntegrationTests.csproj --filter "FullyQualifiedName~Mcp"
 ```
 
 MCP is disabled by default. For a local enabled instance, configure an HTTPS OAuth issuer and resource before starting the application:
@@ -156,7 +156,7 @@ export McpSettings__IsEnabled="true"
 export McpSettings__Authority="https://issuer.example"
 export McpSettings__Resource="https://memory.example/mcp"
 export McpSettings__RequiredScope="memories"
-dotnet run --project GptMemoryStore
+dotnet run --project NuxAiMemoryStore
 ```
 
 Read the [MCP Interface Reference](mcp.md) for the OAuth contract, discovery URL, tool schemas, and troubleshooting.
@@ -222,13 +222,13 @@ Follows standard .NET conventions with these specifics:
 
 ### Logging
 
-Use `GptMemoryStoreOperation` and `GptMemoryStoreLogInfoKey` for structured logging:
+Use `NuxAiMemoryStoreOperation` and `NuxAiMemoryStoreLogInfoKey` for structured logging:
 
 ```csharp
-logger.Info(GptMemoryStoreOperation.CreateMemory, OperationStatus.Started,
-    new LogInfo(GptMemoryStoreLogInfoKey.Id, memory.Id),
-    new LogInfo(GptMemoryStoreLogInfoKey.ContentLength, memory.Content.Length),
-    new LogInfo(GptMemoryStoreLogInfoKey.SummaryLength, memory.Summary.Length));
+logger.Info(NuxAiMemoryStoreOperation.CreateMemory, OperationStatus.Started,
+    new LogInfo(NuxAiMemoryStoreLogInfoKey.Id, memory.Id),
+    new LogInfo(NuxAiMemoryStoreLogInfoKey.ContentLength, memory.Content.Length),
+    new LogInfo(NuxAiMemoryStoreLogInfoKey.SummaryLength, memory.Summary.Length));
 
 // Never log memory content or summary values; log only their lengths.
 ```
@@ -248,9 +248,9 @@ logger.Info(GptMemoryStoreOperation.CreateMemory, OperationStatus.Started,
 
 ### 2. New Data Field
 
-1. Add to `GptMemory` (domain model)
-2. Add to `GptMemoryDataObject` (persistence)
-3. Update mapping in `GptMemoryMappingExtensions`
+1. Add to `NuxAiMemory` (domain model)
+2. Add to `NuxAiMemoryDataObject` (persistence)
+3. Update mapping in `NuxAiMemoryMappingExtensions`
 4. Update request/response DTOs
 5. Update tests
 6. Consider migration for existing stores (no automatic migration exists)
@@ -281,7 +281,7 @@ logger.Info(GptMemoryStoreOperation.CreateMemory, OperationStatus.Started,
 ```
 Controllers → IMemoryService → IFileRepository, ILogger
                     ↓
-            GptMemory, GptMemoryDataObject, Mapping
+            NuxAiMemory, NuxAiMemoryDataObject, Mapping
                     ↓
             NuciDAL JsonRepository, NuciLogger
 ```
@@ -289,7 +289,7 @@ Controllers → IMemoryService → IFileRepository, ILogger
 - Controllers depend on `IMemoryService` abstraction
 - `MemoryService` depends on repository/logger abstractions
 - Concrete implementations registered only in composition root
-- Domain models (`GptMemory`) independent of persistence
+- Domain models (`NuxAiMemory`) independent of persistence
 
 ---
 
@@ -334,10 +334,10 @@ void SaveChanges();  // Must call after mutations
 {
   "type": "coreclr",
   "request": "launch",
-  "name": "Launch GptMemoryStore",
-  "program": "${workspaceFolder}/GptMemoryStore/bin/Debug/net10.0/GptMemoryStore.dll",
+  "name": "Launch NuxAiMemoryStore",
+  "program": "${workspaceFolder}/NuxAiMemoryStore/bin/Debug/net10.0/NuxAiMemoryStore.dll",
   "args": ["--urls", "http://127.0.0.1:5081"],
-  "cwd": "${workspaceFolder}/GptMemoryStore",
+  "cwd": "${workspaceFolder}/NuxAiMemoryStore",
   "env": {
     "SecuritySettings__ApiKey": "debug-key",
     "ASPNETCORE_ENVIRONMENT": "Development"
@@ -379,17 +379,17 @@ grep "UpdateMemory" logfile.log | jq .
 dotnet list package --outdated
 
 # Update specific package
-dotnet add GptMemoryStore/GptMemoryStore.csproj package NuciAPI --version 3.7.0
+dotnet add NuxAiMemoryStore/NuxAiMemoryStore.csproj package NuciAPI --version 3.7.0
 
 # Update all (review carefully)
-dotnet add GptMemoryStore/GptMemoryStore.csproj package NuciAPI
+dotnet add NuxAiMemoryStore/NuxAiMemoryStore.csproj package NuciAPI
 # ... repeat for each package ...
 ```
 
 ### Add NuGet Package
 
 ```bash
-dotnet add GptMemoryStore/GptMemoryStore.csproj package SomePackage
+dotnet add NuxAiMemoryStore/NuxAiMemoryStore.csproj package SomePackage
 ```
 
 ### Generate API Client (if needed)
@@ -406,7 +406,7 @@ The API uses standard REST + JSON. Generate clients with:
 The `.github/workflows/dotnet.yml` runs on every push/PR to `master`:
 
 1. **Checkout** repository
-2. **Determine and setup .NET** from `GptMemoryStore/GptMemoryStore.csproj`
+2. **Determine and setup .NET** from `NuxAiMemoryStore/NuxAiMemoryStore.csproj`
 3. **Restore** dependencies
 4. **Build** (no restore)
 5. **Test** (no build, normal verbosity)
@@ -448,13 +448,13 @@ The workflow downloads and executes `https://raw.githubusercontent.com/hmlendea/
 
 ```bash
 # Build solution
-dotnet build GptMemoryStore.slnx
+dotnet build NuxAiMemoryStore.slnx
 
 # Build specific project
-dotnet build GptMemoryStore/GptMemoryStore.csproj
+dotnet build NuxAiMemoryStore/NuxAiMemoryStore.csproj
 
 # Run with specific profile
-dotnet run --project GptMemoryStore --launch-profile https
+dotnet run --project NuxAiMemoryStore --launch-profile https
 
 # Clean build artifacts
 dotnet clean
@@ -463,8 +463,8 @@ dotnet clean
 dotnet format
 
 # List project references
-dotnet list GptMemoryStore/GptMemoryStore.csproj reference
+dotnet list NuxAiMemoryStore/NuxAiMemoryStore.csproj reference
 
 # Show effective configuration
-dotnet run --project GptMemoryStore -- --help
+dotnet run --project NuxAiMemoryStore -- --help
 ```

@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="NuxAiMemoryStore/NuxAiMemoryStore.csproj" />
+  <Project Path="NuxAiMemoryStore.ArchitectureTests/NuxAiMemoryStore.ArchitectureTests.csproj" />
+  <Project Path="NuxAiMemoryStore.IntegrationTests/NuxAiMemoryStore.IntegrationTests.csproj" />
+  <Project Path="NuxAiMemoryStore.UnitTests/NuxAiMemoryStore.UnitTests.csproj" />
+</Solution>

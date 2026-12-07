@@ -1,6 +1,6 @@
 # Data Model Reference
 
-This document describes the data models used in GPT Memory Store, including domain models, persistence models, and the mapping between them.
+This document describes the data models used in NuxAI Memory Store, including domain models, persistence models, and the mapping between them.
 
 ## Overview
 
@@ -13,30 +13,30 @@ This document describes the data models used in GPT Memory Store, including doma
                            ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                      Domain Model (Service)                      │
-│                         GptMemory                                │
+│                        NuxAiMemory                                │
 └──────────────────────────┬──────────────────────────────────────┘
                            │ Mapping Extensions
                            ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                   Persistence Model (NuciDAL)                    │
-│                      GptMemoryDataObject                         │
+│                      NuxAiMemoryDataObject                         │
 └──────────────────────────┬──────────────────────────────────────┘
                            │ JsonRepository
                            ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                        JSON File Store                           │
-│                    Array of GptMemoryDataObject                  │
+│                    Array of NuxAiMemoryDataObject                  │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Domain Model: GptMemory
+## Domain Model: NuxAiMemory
 
-**Location:** `GptMemoryStore/Service/Models/GptMemory.cs`
+**Location:** `NuxAiMemoryStore/Service/Models/NuxAiMemory.cs`
 
 ```csharp
-public sealed class GptMemory
+public sealed class NuxAiMemory
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public DateTimeOffset CreatedDateTime { get; set; } = DateTimeOffset.Now;
@@ -89,12 +89,12 @@ public sealed class GptMemory
 
 ---
 
-## Domain Model: GptMemorySummary
+## Domain Model: NuxAiMemorySummary
 
-**Location:** `GptMemoryStore/Service/Models/GptMemorySummary.cs`
+**Location:** `NuxAiMemoryStore/Service/Models/NuxAiMemorySummary.cs`
 
 ```csharp
-public sealed class GptMemorySummary
+public sealed class NuxAiMemorySummary
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public DateTimeOffset CreatedDateTime { get; set; } = DateTimeOffset.Now;
@@ -104,7 +104,7 @@ public sealed class GptMemorySummary
 }
 ```
 
-`GptMemorySummary` is the summary-only projection returned by
+`NuxAiMemorySummary` is the summary-only projection returned by
 `IMemoryService.GetSummaries(page, pageSize)`. It deliberately exposes no `Content`, `Source`, or
 `Confidence` property so summary retrieval cannot leak full record bodies; legacy records without a
 summary are projected with an empty string.
@@ -112,17 +112,17 @@ summary are projected with an empty string.
 **Paging:** Summaries are ordered by the same canonical ordering as full records and grouped by the
 `maxSummaryPageCharacters` budget, charging each record
 `recordMetadataReserveCharacters + summary.Length`. The result is a
-`PagedResult<GptMemorySummary>` exposing `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`
+`PagedResult<NuxAiMemorySummary>` exposing `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`
 and `nextPage`.
 
 ---
 
-## Persistence Model: GptMemoryDataObject
+## Persistence Model: NuxAiMemoryDataObject
 
-**Location:** `GptMemoryStore/DataAccess/DataObjects/GptMemoryDataObject.cs`
+**Location:** `NuxAiMemoryStore/DataAccess/DataObjects/NuxAiMemoryDataObject.cs`
 
 ```csharp
-public sealed class GptMemoryDataObject : EntityBase
+public sealed class NuxAiMemoryDataObject : EntityBase
 {
     public string CreatedTimestamp { get; set; }
     public string UpdatedTimestamp { get; set; }
@@ -176,14 +176,14 @@ public abstract class EntityBase
 
 ---
 
-## Mapping: GptMemoryMappingExtensions
+## Mapping: NuxAiMemoryMappingExtensions
 
-**Location:** `GptMemoryStore/Service/Mapping/GptMemoryMappingExtensions.cs`
+**Location:** `NuxAiMemoryStore/Service/Mapping/NuxAiMemoryMappingExtensions.cs`
 
 ### Domain → Persistence
 
 ```csharp
-internal static GptMemoryDataObject ToDataObject(this GptMemory domainModel)
+internal static NuxAiMemoryDataObject ToDataObject(this NuxAiMemory domainModel)
 {
     string summary = domainModel.Summary;
     if (summary is null)
@@ -214,7 +214,7 @@ internal static GptMemoryDataObject ToDataObject(this GptMemory domainModel)
 ### Persistence → Domain
 
 ```csharp
-internal static GptMemory ToServiceModel(this GptMemoryDataObject dataObject)
+internal static NuxAiMemory ToServiceModel(this NuxAiMemoryDataObject dataObject)
 {
     string summary = dataObject.Summary;
     if (summary is null)
@@ -286,7 +286,7 @@ private static string DateTimeFormat => "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'fffffff
 
 ### CreateMemoryRequest
 
-**Location:** `GptMemoryStore/Api/Requests/CreateMemoryRequest.cs`
+**Location:** `NuxAiMemoryStore/Api/Requests/CreateMemoryRequest.cs`
 
 ```csharp
 public sealed class CreateMemoryRequest
@@ -304,11 +304,11 @@ public sealed class CreateMemoryRequest
 its tags through the shared `MemoryTagNormalizer` rules (trim, lower-case, de-duplicate, configured
 count and length limits) so invalid tags return `400 Bad Request`.
 
-**Controller behavior:** Creates new `GptMemory` with generated ID and current timestamp; ignores `Id` from request.
+**Controller behavior:** Creates new `NuxAiMemory` with generated ID and current timestamp; ignores `Id` from request.
 
 ### UpdateMemoryRequest
 
-**Location:** `GptMemoryStore/Api/Requests/UpdateMemoryRequest.cs`
+**Location:** `NuxAiMemoryStore/Api/Requests/UpdateMemoryRequest.cs`
 
 ```csharp
 public sealed class UpdateMemoryRequest
@@ -330,12 +330,12 @@ Simple DTOs carrying only the `Id` parameter.
 
 ### GetMemoryResponse
 
-**Location:** `GptMemoryStore/Api/Responses/GetMemoryResponse.cs`
+**Location:** `NuxAiMemoryStore/Api/Responses/GetMemoryResponse.cs`
 
 ```csharp
 public sealed class GetMemoryResponse
 {
-    public GetMemoryResponse(GptMemory memory)
+    public GetMemoryResponse(NuxAiMemory memory)
     {
         Identifier = memory.Id;
         CreatedDateTime = memory.CreatedDateTime;
@@ -362,12 +362,12 @@ public sealed class GetMemoryResponse
 
 ### GetMemoriesResponse
 
-**Location:** `GptMemoryStore/Api/Responses/GetMemoriesResponse.cs`
+**Location:** `NuxAiMemoryStore/Api/Responses/GetMemoriesResponse.cs`
 
 ```csharp
 public sealed class GetMemoriesResponse
 {
-    public GetMemoriesResponse(IEnumerable<GptMemory> memories)
+    public GetMemoriesResponse(IEnumerable<NuxAiMemory> memories)
     {
         Memories = memories.Select(m => new GetMemoryResponse(m));
         Count = Memories.Count();
@@ -386,7 +386,7 @@ service.Get()
 ```
 
 **Paging:** `MemoryService.Get(page, pageSize)` applies the same ordering and returns a
-`PagedResult<GptMemory>` whose items are grouped by the configured character budget
+`PagedResult<NuxAiMemory>` whose items are grouped by the configured character budget
 (`maxFullMemoryPageCharacters`) and record-count ceiling (`pageSize`). The result exposes `page`,
 `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; the unpaged `Get()` overload
 returns every record.
@@ -433,7 +433,7 @@ The collection endpoint (`GET /Memories`) returns memories ordered by:
 
 ### Example Ordering
 
-| Memory | CreatedDateTime | UpdatedDateTime | Order |
+| NuxAiMemory | CreatedDateTime | UpdatedDateTime | Order |
 |--------|-----------------|-----------------|-------|
 | A | 2024-01-10 | 2024-01-15 | 1 (most recent update) |
 | B | 2024-01-12 | 2024-01-14 | 2 |
@@ -444,7 +444,7 @@ The collection endpoint (`GET /Memories`) returns memories ordered by:
 
 ## Store Initialization
 
-**Location:** `GptMemoryStore/Startup.cs` → `CreateStoreIfMissing()`
+**Location:** `NuxAiMemoryStore/Startup.cs` → `CreateStoreIfMissing()`
 
 ```csharp
 private static void CreateStoreIfMissing(string storePath)
@@ -471,7 +471,7 @@ private static void CreateStoreIfMissing(string storePath)
 
 ### File Format
 
-The store is a **JSON array** of `GptMemoryDataObject` objects. No wrapper object, no metadata.
+The store is a **JSON array** of `NuxAiMemoryDataObject` objects. No wrapper object, no metadata.
 
 ```json
 []
@@ -518,7 +518,7 @@ The store is a **JSON array** of `GptMemoryDataObject` objects. No wrapper objec
 
 - **No migration framework** implemented
 - **No schema version** in store file
-- Breaking changes to `GptMemoryDataObject` require manual migration
+- Breaking changes to `NuxAiMemoryDataObject` require manual migration
 
 ### Adding Fields (Non-Breaking)
 

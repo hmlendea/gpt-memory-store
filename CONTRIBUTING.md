@@ -1,4 +1,4 @@
-# Contributing to GPT Memory Store
+# Contributing to NuxAI Memory Store
 
 This document covers the guidelines and processes for contributing to this project, including how to report issues, suggest enhancements, submit code changes, and follow project standards.
 
@@ -38,8 +38,8 @@ This document covers the guidelines and processes for contributing to this proje
 
 ```bash
 # Clone the repository
-git clone https://github.com/hmlendea/gpt-memory-store.git
-cd gpt-memory-store
+git clone https://github.com/hmlendea/nuxai-memory-store.git
+cd nuxai-memory-store
 
 # Install dependencies
 dotnet restore
@@ -77,8 +77,8 @@ Follow the project's coding standards:
 dotnet test --no-build --verbosity normal
 
 # Run specific test suite
-dotnet test GptMemoryStore.UnitTests/GptMemoryStore.UnitTests.csproj
-dotnet test GptMemoryStore.IntegrationTests/GptMemoryStore.IntegrationTests.csproj
+dotnet test NuxAiMemoryStore.UnitTests/NuxAiMemoryStore.UnitTests.csproj
+dotnet test NuxAiMemoryStore.IntegrationTests/NuxAiMemoryStore.IntegrationTests.csproj
 ```
 
 ### Documentation
@@ -101,5 +101,5 @@ By contributing, you agree that your contributions will be licensed under the GN
 
 ## ❓ Getting Help
 
-- [Open an issue](https://github.com/hmlendea/gpt-memory-store/issues)
+- [Open an issue](https://github.com/hmlendea/nuxai-memory-store/issues)
 - Check existing discussions and documentation first.
