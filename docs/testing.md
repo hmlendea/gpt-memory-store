@@ -35,6 +35,7 @@ GptMemoryStore.UnitTests/
 │   └── MemoryToolsTests.cs            # MCP tool behaviour, summary and tag validation, pagination, summary, tag and tag-filtered retrieval, serialisation contract
 └── Service/
     ├── MemoryPaginationTests.cs       # Service page budgets and metadata
+    ├── MemorySearchTests.cs           # Regex search over content, summary and tags, and summary-only search
     ├── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation and operation logging
     ├── MemorySummaryRetrievalTests.cs # Summary projection, budget paging and legacy records
     └── MemoryTagRetrievalTests.cs     # Tag-filtered full and summary retrieval
@@ -91,6 +92,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Get()** | Count correct, each memory mapped, empty collection, unpaged call still returns every memory, exception rethrow |
 | **GetTags** | Distinct ordinal tag discovery, legacy empty tags, budget and page-size grouping, continuation metadata, repository failure logging and bounded count/page metadata logging |
 | **GetByTag / GetSummariesByTag** | Exact-token matching, normalisation, substring exclusion, canonical ordering, pagination totals, summary-only projection, legacy empty tags and bounded tag/count logging |
+| **Search / SearchSummaries** | Content, summary and tag matches for full search; summary and tag matches only for summary search with content exclusion; case-insensitive matching; regex metacharacters; canonical ordering and pagination totals; blank, over-length and invalid patterns rejected; match timeout enforced with default and custom timeouts; legacy empty summaries excluded; bounded pattern-length/count logging without content |
 | **Update** | Repository Update called with correct data, SaveChanges called, CreatedDateTime preserved, UpdatedTimestamp set, exception rethrow on Update, exception rethrow on Get during update |
 | **Delete** | Repository Remove called with correct ID, SaveChanges called, exception rethrow on Remove, exception rethrow on SaveChanges after Remove |
 
@@ -167,6 +169,16 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Summaries** | Summary retrieval projects only summary fields and retains tags |
 | **Validation** | Invalid tags and pagination values are rejected; legacy records without tags never match |
 | **Logging** | Tag, page, page size and bounded match count are logged without memory contents |
+
+#### MemorySearchTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Matching** | Full search matches content, summary or any tag; summary search matches summary or tags and excludes content-only matches; matching is case-insensitive; regex metacharacters apply |
+| **Validation** | Blank, over-length (default and custom) and invalid patterns are rejected; match timeouts raised with default and custom `searchTimeoutMilliseconds` |
+| **Paging** | No matches return zero totals; matches across records use canonical ordering and preserve page totals |
+| **Legacy** | Legacy records without a summary never match a non-empty summary search |
+| **Logging** | Pattern length, page, page size and bounded counts are logged without memory contents |
 
 #### LimitsSettingsTests.cs
 

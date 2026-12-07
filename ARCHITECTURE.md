@@ -160,11 +160,15 @@ Paths:
 Responsibilities:
 - Own CRUD orchestration, domain model representation, data-object mapping, and structured operation logging.
 - Preserve the existing record's creation timestamp during revision.
-- Return budget-aware pages for full records, summary-only projections, distinct tag discovery and
-  exact tag-filtered retrieval; summary and tag pages charge the `maxSummaryPageCharacters` budget and
-  never expose record content.
+- Return budget-aware pages for full records, summary-only projections, distinct tag discovery,
+  exact tag-filtered retrieval and regular-expression search; summary, tag and summary-search pages
+  charge the `maxSummaryPageCharacters` budget and never expose record content.
 - Retrieve multiple records by identifier in request order, separating unknown identifiers from
   records omitted by the response budget.
+- Evaluate regular-expression search eagerly inside the service over one store snapshot, matching
+  full records against content, summary or tags and summary projections against summary or tags only;
+  the pattern's length and match timeout are bounded by `maxSearchPatternLength` and
+  `searchTimeoutMilliseconds`, and invalid or timed-out patterns surface as argument failures.
 
 Boundary rules:
 - `MemoryService` uses repository and logger interfaces, not a concrete JSON store.
