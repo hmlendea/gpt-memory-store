@@ -28,6 +28,14 @@ namespace GptMemoryStore.UnitTests.Mcp
         [
             "memories", "count", "page", "pageSize", "totalCount", "totalPages", "hasMore", "nextPage"
         ];
+        private static readonly string[] expectedSummaryProperties =
+        [
+            "id", "createdDateTime", "updatedDateTime", "summary"
+        ];
+        private static readonly string[] expectedSummaryCollectionProperties =
+        [
+            "summaries", "count", "page", "pageSize", "totalCount", "totalPages", "hasMore", "nextPage"
+        ];
         private static readonly string[] expectedOrder =
         [
             "updated-newer-creation", "updated-older-creation", "older-update", "newer-creation", "older-creation"
@@ -272,6 +280,229 @@ namespace GptMemoryStore.UnitTests.Mcp
             }
 
             serviceMock.Verify(service => service.Get(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenOmittedPagination_WhenCallingGetSummaries_ThenDefaultPageAndSizeAreUsed()
+        {
+            serviceMock.Setup(service => service.GetSummaries(1, 50))
+                .Returns(new PagedResult<GptMemorySummary>([BuildSummary("id-613")], 1, 50, 1, 1));
+
+            MemorySummaryCollectionToolResult result = tools.GetSummaries(serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Page, Is.EqualTo(1));
+                Assert.That(result.PageSize, Is.EqualTo(50));
+                Assert.That(result.Count, Is.EqualTo(1));
+                Assert.That(result.TotalCount, Is.EqualTo(1));
+                Assert.That(result.TotalPages, Is.EqualTo(1));
+                Assert.That(result.HasMore, Is.False);
+                Assert.That(result.NextPage, Is.Null);
+            }
+
+            serviceMock.Verify(service => service.GetSummaries(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenExplicitPagination_WhenCallingGetSummaries_ThenSummariesAndMetadataAreReturned()
+        {
+            serviceMock.Setup(service => service.GetSummaries(2, 8))
+                .Returns(new PagedResult<GptMemorySummary>(
+                    [BuildSummary("id-613"), BuildSummary("id-614")], 2, 8, 10, 2));
+
+            MemorySummaryCollectionToolResult result = tools.GetSummaries(serviceMock.Object, 2, 8);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Summaries.Select(summary => summary.Id), Is.EqualTo(["id-613", "id-614"]));
+                Assert.That(result.Page, Is.EqualTo(2));
+                Assert.That(result.PageSize, Is.EqualTo(8));
+                Assert.That(result.TotalCount, Is.EqualTo(10));
+                Assert.That(result.TotalPages, Is.EqualTo(2));
+                Assert.That(result.HasMore, Is.False);
+                Assert.That(result.NextPage, Is.Null);
+            }
+
+            serviceMock.Verify(service => service.GetSummaries(2, 8), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenMemoryWithSummary_WhenCallingGetSummaries_ThenSummaryFieldsMatch()
+        {
+            GptMemorySummary summary = BuildSummary("id-613");
+            summary.Summary = "The sun-praising knight.";
+            serviceMock.Setup(service => service.GetSummaries(1, 50))
+                .Returns(new PagedResult<GptMemorySummary>([summary], 1, 50, 1, 1));
+
+            MemorySummaryCollectionToolResult result = tools.GetSummaries(serviceMock.Object);
+            MemorySummaryToolResult item = result.Summaries.Single();
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(item.Id, Is.EqualTo(summary.Id));
+                Assert.That(item.CreatedDateTime, Is.EqualTo(summary.CreatedDateTime));
+                Assert.That(item.UpdatedDateTime, Is.EqualTo(summary.UpdatedDateTime));
+                Assert.That(item.Summary, Is.EqualTo(summary.Summary));
+            }
+
+            serviceMock.Verify(service => service.GetSummaries(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenLegacyMemoryWithoutSummary_WhenCallingGetSummaries_ThenEmptySummaryIsReturned()
+        {
+            GptMemorySummary legacy = BuildSummary("id-613");
+            legacy.Summary = string.Empty;
+            serviceMock.Setup(service => service.GetSummaries(1, 50))
+                .Returns(new PagedResult<GptMemorySummary>([legacy], 1, 50, 1, 1));
+
+            MemorySummaryCollectionToolResult result = tools.GetSummaries(serviceMock.Object);
+
+            Assert.That(result.Summaries.Single().Summary, Is.Empty);
+            serviceMock.Verify(service => service.GetSummaries(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenManyMemories_WhenCallingGetSummaries_ThenTheFirstBudgetSafePageIsReturnedWithHasMoreAndNextPage()
+        {
+            MemoryLimits limits = new();
+            IEnumerable<GptMemorySummary> summaries = BuildSummaries(49);
+            MemorySummaryPageBudget budget = new(limits);
+            serviceMock.Setup(service => service.GetSummaries(1, limits.DefaultPageSize))
+                .Returns(budget.Create(summaries, 1, limits.DefaultPageSize));
+
+            MemorySummaryCollectionToolResult result = tools.GetSummaries(serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Count, Is.LessThan(summaries.Count()));
+                Assert.That(result.TotalCount, Is.EqualTo(summaries.Count()));
+                Assert.That(result.TotalPages, Is.GreaterThan(1));
+                Assert.That(result.HasMore, Is.True);
+                Assert.That(result.NextPage, Is.EqualTo(2));
+            }
+
+            serviceMock.Verify(service => service.GetSummaries(1, limits.DefaultPageSize), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenEverySummaryPage_WhenCallingGetSummaries_ThenTheSerialisedResponseStaysWithinTheBudget()
+        {
+            MemoryLimits limits = new() { MaxSummaryPageCharacters = 600, RecordMetadataReserveCharacters = 100 };
+            IEnumerable<GptMemorySummary> summaries = BuildSummaries(49, 120);
+            MemorySummaryPageBudget budget = new(limits);
+            serviceMock
+                .Setup(service => service.GetSummaries(It.IsAny<int>(), It.IsAny<int>()))
+                .Returns((int page, int pageSize) => budget.Create(summaries, page, pageSize));
+
+            List<string> identifiers = [];
+            int page = 1;
+            bool hasMore;
+
+            do
+            {
+                MemorySummaryCollectionToolResult result =
+                    tools.GetSummaries(serviceMock.Object, page, limits.DefaultPageSize);
+                string serialised = JsonSerializer.Serialize(result, serializerOptions);
+
+                Assert.That(
+                    serialised.Length,
+                    Is.LessThanOrEqualTo(limits.MaxResponseCharacters),
+                    $"Summary page {page} serialises above the maximum response size.");
+
+                identifiers.AddRange(result.Summaries.Select(summary => summary.Id));
+                hasMore = result.HasMore;
+                page++;
+            }
+            while (hasMore);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(identifiers, Has.Count.EqualTo(summaries.Count()));
+                Assert.That(identifiers.Distinct().Count(), Is.EqualTo(summaries.Count()));
+            }
+
+            serviceMock.Verify(
+                service => service.GetSummaries(It.IsAny<int>(), It.IsAny<int>()),
+                Times.AtLeastOnce);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenSummaryCollectionResult_WhenSerialisingTheToolResult_ThenOnlySummaryFieldsArePresent()
+        {
+            GptMemorySummary summary = BuildSummary("id-613");
+            summary.Summary = "The sun-praising knight.";
+            serviceMock.Setup(service => service.GetSummaries(1, 50))
+                .Returns(new PagedResult<GptMemorySummary>([summary], 1, 50, 1, 1));
+
+            MemorySummaryCollectionToolResult result = tools.GetSummaries(serviceMock.Object);
+            JsonElement document = JsonSerializer.SerializeToElement(result, serializerOptions);
+            JsonElement item = document.GetProperty("summaries")[0];
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(
+                    document.EnumerateObject().Select(property => property.Name),
+                    Is.EqualTo(expectedSummaryCollectionProperties));
+                Assert.That(
+                    item.EnumerateObject().Select(property => property.Name),
+                    Is.EqualTo(expectedSummaryProperties));
+                Assert.That(item.TryGetProperty("content", out _), Is.False);
+                Assert.That(item.TryGetProperty("source", out _), Is.False);
+                Assert.That(item.TryGetProperty("confidence", out _), Is.False);
+            }
+
+            serviceMock.Verify(service => service.GetSummaries(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPageZero_WhenCallingGetSummaries_ThenTheToolFails()
+        {
+            Assert.That(
+                () => tools.GetSummaries(serviceMock.Object, 0),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPageSizeAboveDefaultMaximum_WhenCallingGetSummaries_ThenTheToolFails()
+        {
+            Assert.That(
+                () => tools.GetSummaries(serviceMock.Object, null, 201),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPageSizeAboveCustomMaximum_WhenCallingGetSummaries_ThenTheToolFails()
+        {
+            MemoryTools customTools = new(new MemoryLimits { DefaultPageSize = 2, MaxPageSize = 2 });
+
+            Assert.That(
+                () => customTools.GetSummaries(serviceMock.Object, null, 3),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenASummaryRetrievalFailure_WhenCallingGetSummaries_ThenTheSdkReceivesTheOriginalException()
+        {
+            InvalidOperationException failure = new("Private persistence details.");
+            serviceMock.Setup(service => service.GetSummaries(1, 50)).Throws(failure);
+
+            Assert.That(
+                () => tools.GetSummaries(serviceMock.Object),
+                Throws.Exception.SameAs(failure).And.Not.InstanceOf<McpException>());
+            serviceMock.Verify(service => service.GetSummaries(1, 50), Times.Once);
             serviceMock.VerifyNoOtherCalls();
         }
 
@@ -589,6 +820,36 @@ namespace GptMemoryStore.UnitTests.Mcp
             Source = "An explicit user request.",
             Confidence = 0.613m
         };
+
+        private static GptMemorySummary BuildSummary(string id) => new()
+        {
+            Id = id,
+            CreatedDateTime = new(2012, 9, 5, 10, 30, 0, TimeSpan.Zero),
+            Summary = "Solaire of Astora enjoys Dark Souls."
+        };
+
+        private static IEnumerable<GptMemorySummary> BuildSummaries(int count)
+            => BuildSummaries(count, 20);
+
+        private static IEnumerable<GptMemorySummary> BuildSummaries(
+            int count,
+            int summaryLength)
+        {
+            DateTimeOffset timestamp = new(2012, 9, 5, 10, 30, 0, TimeSpan.Zero);
+            List<GptMemorySummary> summaries = [];
+
+            for (int index = 0; index < count; index++)
+            {
+                summaries.Add(new()
+                {
+                    Id = $"seeded-{index:D2}",
+                    CreatedDateTime = timestamp.AddMinutes(-index),
+                    Summary = new string('s', summaryLength)
+                });
+            }
+
+            return summaries;
+        }
 
         private static IEnumerable<GptMemory> BuildSeededMemories(int count)
         {

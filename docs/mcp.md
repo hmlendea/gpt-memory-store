@@ -56,6 +56,7 @@ All tools return structured content. Read tools are idempotent; update and delet
 |------|--------|------------|-------|--------|
 | `memory_get_all` | Read | Yes | optional `page`, optional `pageSize` | One budget-safe page of the collection, ordered by updated then created timestamp descending, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
 | `memory_get` | Read | Yes | `id` | Single memory record |
+| `memory_get_summaries` | Read | Yes | optional `page`, optional `pageSize` | One budget-safe page of summaries without content, ordered by updated then created timestamp descending, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
 | `memory_add` | Write | No | `content`, `source`, `confidence`, optional `summary` | Created record including generated `id` |
 | `memory_update` | Write | Yes | `id`, `content`, `source`, `confidence`, optional `summary` | Updated record; creation timestamp preserved |
 | `memory_delete` | Write | Yes | `id` | Confirmation with `id` and `deleted` |
@@ -63,6 +64,8 @@ All tools return structured content. Read tools are idempotent; update and delet
 `summary` is optional on the write tools. Omitting it, or passing `null`, stores an empty summary; passing a replacement summary on `memory_update` replaces the stored value.
 
 `memory_get_all` is paged rather than unbounded. `page` defaults to `1`, and `pageSize` defaults to `limitsSettings.defaultPageSize` (`50`) and must not exceed `limitsSettings.maxPageSize` (`200`). The character budget (`limitsSettings.maxFullMemoryPageCharacters`, default `21000`) normally stops a page before the record count does, so a single call never returns the whole collection when it exceeds `limitsSettings.maxResponseCharacters` (default `24000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete collection.
+
+`memory_get_summaries` returns only the identifier, both timestamps and the summary; content, source and confidence are never returned. It shares the pagination defaults and limits of `memory_get_all`, but its page is bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete summary collection.
 
 ### Collection Result Shape
 
@@ -104,6 +107,32 @@ All tools return structured content. Read tools are idempotent; update and delet
   "confidence": 0.613
 }
 ```
+
+### Summary Result Shape
+
+`memory_get_summaries` returns the following shapes. Summary records carry no `content`, `source` or `confidence` fields.
+
+```json
+{
+  "summaries": [
+    {
+      "id": "0d7d6955-c4b4-497e-b043-d0c83863f182",
+      "createdDateTime": "2012-09-05T10:30:00.0000000+00:00",
+      "updatedDateTime": null,
+      "summary": "Solaire enjoys Dark Souls."
+    }
+  ],
+  "count": 1,
+  "page": 1,
+  "pageSize": 50,
+  "totalCount": 49,
+  "totalPages": 2,
+  "hasMore": true,
+  "nextPage": 2
+}
+```
+
+As with the collection result, `count` reports the summaries in this response and `totalCount` reports every stored record. `totalPages` is `0` when the store is empty, `hasMore` is `false` on the last page, and `nextPage` is `null` when no further page exists.
 
 ### Validation Rules
 

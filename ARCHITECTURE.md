@@ -171,13 +171,14 @@ Paths:
 - `GptMemoryStore/Configuration/McpSettings.cs`
 
 Responsibilities:
-- Expose five structured tools over stateless Streamable HTTP at `/mcp`.
+- Expose six structured tools over stateless Streamable HTTP at `/mcp`.
 - Validate OAuth bearer tokens and the configured scope, and publish protected-resource metadata.
 
 Boundary rules:
 - The endpoint is mapped only when `McpSettings:IsEnabled` is true.
 - MCP uses the external OAuth authority; the application does not issue tokens or accept the REST API key.
 - Tools depend on `IMemoryService`, not repositories.
+- Read tools, including the summary-only `memory_get_summaries`, return budget-aware pages and never expose fields beyond their documented contract.
 
 ### Persistence and Configuration
 
