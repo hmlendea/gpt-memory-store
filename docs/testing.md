@@ -19,13 +19,15 @@ This document describes the testing strategy, structure, and conventions for GPT
 GptMemoryStore.UnitTests/
 ├── Api/
 │   ├── Requests/
-│   │   ├── CreateMemoryRequestTests.cs  # Dynamic request length validation guard
-│   │   └── GetMemoriesBatchRequestTests.cs # Batch identifier splitting, trimming and validation
+│   │   ├── CreateMemoryRequestTests.cs  # Dynamic request length and tag validation guard
+│   │   ├── GetMemoriesBatchRequestTests.cs # Batch identifier splitting, trimming and validation
+│   │   └── UpdateMemoryRequestTests.cs # Update tag validation
 │   └── Responses/
-│       ├── GetMemoryResponseTests.cs      # Single memory response DTO
+│       ├── GetMemoryResponseTests.cs      # Single memory response DTO, including tags
 │       ├── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
 │       ├── GetMemoriesBatchResponseTests.cs # Batch response DTO (count, missingIds, omittedIds)
-│       └── GetMemorySummariesResponseTests.cs # Summary collection response DTO
+│       ├── GetMemorySummariesResponseTests.cs # Summary collection response DTO
+│       └── GetMemorySummaryResponseTests.cs # Single summary response DTO, including tags
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
@@ -92,15 +94,21 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 
 | Category | Tests |
 |----------|-------|
-| **Constructor** | Id set, CreatedDateTime formatted, UpdatedDateTime formatted (with value), UpdatedDateTime null handling, Content set, Summary set/default, Source set, Confidence set, Confidence boundary values (0.0, 0.5, 1.0), Empty Content, Empty Source |
+| **Constructor** | Id set, CreatedDateTime formatted, UpdatedDateTime formatted (with value), UpdatedDateTime null handling, Content set, Summary set/default, Tags mapped, Source set, Confidence set, Confidence boundary values (0.0, 0.5, 1.0), Empty Content, Empty Source |
 
 #### GetMemorySummariesResponseTests.cs
 
 | Category | Tests |
 |----------|-------|
-| **Constructor** | Summary fields and pagination metadata map correctly |
+| **Constructor** | Summary fields, tags and pagination metadata map correctly |
 | **Serialisation** | Summary records exclude `content`, `source` and `confidence` |
 | **Empty result** | Empty summaries have zero count and totals |
+
+#### GetMemorySummaryResponseTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Constructor** | Summary fields, tags and empty-tag defaults map correctly |
 
 #### GetMemoriesResponseTests.cs
 

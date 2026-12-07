@@ -39,6 +39,7 @@ Authorization: Bearer <api-key>
 {
   "content": "string",
   "summary": "string",
+  "tags": ["string"],
   "source": "string",
   "confidence": 0.95
 }
@@ -95,6 +96,7 @@ defaults to `limitsSettings.defaultPageSize` (default `50`) and must be between 
       "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
       "content": "string",
       "summary": "string",
+      "tags": ["string"],
       "source": "string",
       "confidence": 0.95
     }
@@ -154,7 +156,8 @@ out-of-range values return `400 Bad Request`.
       "id": "string",
       "createdDateTime": "2024-01-15T10:30:00.0000000+00:00",
       "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
-      "summary": "string"
+      "summary": "string",
+      "tags": ["string"]
     }
   ],
   "count": 1,
@@ -217,6 +220,7 @@ required, no identifier may be blank, and the number of distinct identifiers mus
       "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
       "content": "string",
       "summary": "string",
+      "tags": ["string"],
       "source": "string",
       "confidence": 0.95
     }
@@ -271,6 +275,7 @@ Authorization: Bearer <api-key>
   "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
   "content": "string",
   "summary": "string",
+  "tags": ["string"],
   "source": "string",
   "confidence": 0.95
 }
@@ -295,6 +300,7 @@ Authorization: Bearer <api-key>
   "id": "string",
   "content": "string",
   "summary": "string",
+  "tags": ["string"],
   "source": "string",
   "confidence": 0.95
 }
@@ -307,6 +313,7 @@ Authorization: Bearer <api-key>
 | id | string | Yes | Memory identifier to update |
 | content | string | Yes | New content; maximum from `limitsSettings.maxContentLength` (default 20,000) |
 | summary | string | No | Replacement summary; defaults to empty; maximum from `limitsSettings.maxSummaryLength` (default 512) |
+| tags | array | No | Replacement tags; trimmed, lower-cased, de-duplicated and validated against the configured count and length limits |
 | source | string | Yes | New source |
 | confidence | decimal | Yes | New confidence value |
 
@@ -371,6 +378,7 @@ Authentication failures return 500 (not 401/403) due to NuciAPI middleware behav
 | updatedDateTime | string | ISO 8601 with 7 decimal places | Yes |
 | content | string | Free text | No (empty allowed) |
 | summary | string | Configured character limit | No (empty allowed) |
+| tags | array | Normalized lowercase labels | No (empty allowed) |
 | source | string | Free text | No (empty allowed) |
 | confidence | decimal | 0.0 to 1.0 | No |
 

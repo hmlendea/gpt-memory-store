@@ -95,7 +95,7 @@ The API exposes the subsequent operations:
 
 Write operations return the standard NuciAPI success response. The `POST` request model accepts an `id` property, but the controller intentionally ignores it and generates a new identifier.
 
-The optional MCP tools expose the same summaries: `memory_add` and `memory_update` accept an optional `summary`, and every returned record includes it. `memory_get_all` accepts optional `page` and `pageSize` arguments and returns one budget-safe page with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; clients must keep requesting `nextPage` while `hasMore` is `true` to read the complete collection. `memory_get_summaries` returns a budget-safe page of summaries without content and shares the same pagination and limits. `memory_get_many` retrieves several full records by identifier, accepting repeated or comma-separated `ids` and reporting unknown identifiers in `missingIds` and budget-withheld records in `omittedIds`. See the [MCP Interface Reference](docs/mcp.md).
+The optional MCP tools expose the same summaries and tags: `memory_add` and `memory_update` accept an optional `summary` and optional `tags`, and every returned record includes both. `memory_get_all` accepts optional `page` and `pageSize` arguments and returns one budget-safe page with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; clients must keep requesting `nextPage` while `hasMore` is `true` to read the complete collection. `memory_get_summaries` returns a budget-safe page of summaries without content and shares the same pagination and limits. `memory_get_many` retrieves several full records by identifier, accepting repeated or comma-separated `ids` and reporting unknown identifiers in `missingIds` and budget-withheld records in `omittedIds`. See the [MCP Interface Reference](docs/mcp.md).
 
 ## ⚠️ Known Limitations
 
@@ -188,11 +188,11 @@ See [PRIVACY.md](PRIVACY.md) for a complete description of data handling, storag
 
 | Data | Purpose | Storage | Retention | Optional |
 |------|---------|---------|-----------|----------|
-| Memory identifiers, timestamps, content, summaries, source, and confidence | Persistent memory operations | Configured JSON memory store | Until deleted through the API or from storage | No |
+| Memory identifiers, timestamps, content, summaries, tags, source, and confidence | Persistent memory operations | Configured JSON memory store | Until deleted through the API or from storage | No |
 | Operation status and context | Diagnostics and operational records | Configured log file when file output is active | No retention policy is configured by this project | File output is optional |
 | OAuth token claims used for MCP authentication | Authorise MCP requests; tokens are validated by the application and not persisted by it | Process memory only | Request lifetime | Required only when MCP is enabled |
 
-Structured log context can include memory identifiers, content, source, confidence, and collection counts. Memory summaries are never written to logs; create and update operations record only their lengths. Do not store sensitive personal data unless the deployment protects both the memory store and logs appropriately.- The configured OAuth authority receives authentication requests according to its own policy. GPT Memory Store validates tokens as a resource server and does not issue tokens or persist token claims.
+Structured log context can include memory identifiers, content, source, confidence, and collection counts. Memory summaries and tag values are never written to logs; create and update operations record only their lengths and tag counts. Do not store sensitive personal data unless the deployment protects both the memory store and logs appropriately.- The configured OAuth authority receives authentication requests according to its own policy. GPT Memory Store validates tokens as a resource server and does not issue tokens or persist token claims.
 ### Data Locations
 
 | Platform or Scope | Location | Contents |

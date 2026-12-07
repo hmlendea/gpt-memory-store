@@ -264,6 +264,70 @@ namespace GptMemoryStore.IntegrationTests
         }
 
         [Test]
+        public async Task GivenTags_WhenUpdating_ThenPreviousTagsAreReplaced()
+        {
+            using HttpResponseMessage createResponse = await CreateMemoryWithTagsAsync("Original", "source", 0.9m, ["old", "shared"]);
+            using JsonDocument initial = await GetMemoriesDocumentAsync();
+            string identifier = ReadRequiredString(initial.RootElement.GetProperty("memories")[0], "id");
+
+            using HttpResponseMessage updateResponse = await UpdateMemoryWithTagsAsync(identifier, "Revised", "source", 0.8m, ["New", "shared"]);
+            using HttpResponseMessage getResponse = await SendAuthenticatedAsync(HttpMethod.Get, $"/Memories/{identifier}");
+            using JsonDocument document = await ReadJsonAsync(getResponse);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(document.RootElement.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()), Is.EqualTo(["new", "shared"]));
+            }
+        }
+
+        [Test]
+        public async Task GivenTwentyOneTags_WhenCreating_ThenBadRequestIsReturned()
+        {
+            using HttpResponseMessage response = await CreateMemoryWithTagsAsync(
+                "Content",
+                "source",
+                0.9m,
+                Enumerable.Range(1, 21).Select(index => $"tag-{index}"));
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        }
+
+        [Test]
+        public async Task GivenOverlongTag_WhenCreating_ThenBadRequestIsReturned()
+        {
+            using HttpResponseMessage response = await CreateMemoryWithTagsAsync(
+                "Content",
+                "source",
+                0.9m,
+                [new string('a', 65)]);
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        }
+
+        [Test]
+        public async Task GivenInvalidTagCharacter_WhenUpdating_ThenBadRequestIsReturnedAndRecordIsUnchanged()
+        {
+            using HttpResponseMessage createResponse = await CreateMemoryWithTagsAsync("Original", "source", 0.9m, ["valid"]);
+            using JsonDocument initial = await GetMemoriesDocumentAsync();
+            string identifier = ReadRequiredString(initial.RootElement.GetProperty("memories")[0], "id");
+
+            using HttpResponseMessage updateResponse = await UpdateMemoryWithTagsAsync(identifier, "Changed", "changed", 0.8m, ["invalid tag"]);
+            using HttpResponseMessage getResponse = await SendAuthenticatedAsync(HttpMethod.Get, $"/Memories/{identifier}");
+            using JsonDocument document = await ReadJsonAsync(getResponse);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(getResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(document.RootElement.GetProperty("content").GetString(), Is.EqualTo("Original"));
+                Assert.That(document.RootElement.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()), Is.EqualTo(["valid"]));
+            }
+        }
+
+        [Test]
         public async Task GivenExistingMemory_WhenDeleting_ThenSuccessResponseIsReturnedAndMemoryIsAbsent()
         {
             using HttpResponseMessage createResponse = await CreateMemoryAsync("Delete me", "delete", 0.4m);
@@ -382,6 +446,37 @@ namespace GptMemoryStore.IntegrationTests
 
             await AssertResponseAsync(response, HttpStatusCode.OK);
             Assert.That(document.RootElement.GetProperty("memories")[0].GetProperty("summary").GetString(), Is.Empty);
+        }
+
+        [Test]
+        public async Task GivenTags_WhenCreatingAndGettingById_ThenTagsAreReturnedNormalised()
+        {
+            using HttpResponseMessage createResponse = await CreateMemoryWithTagsAsync(
+                "Tagged content",
+                "source",
+                0.9m,
+                ["Project", " project ", "MCP"]);
+            using JsonDocument collection = await GetMemoriesDocumentAsync();
+            string identifier = ReadRequiredString(collection.RootElement.GetProperty("memories")[0], "id");
+            using HttpResponseMessage getResponse = await SendAuthenticatedAsync(HttpMethod.Get, $"/Memories/{identifier}");
+            using JsonDocument document = await ReadJsonAsync(getResponse);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(getResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(document.RootElement.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()), Is.EqualTo(["project", "mcp"]));
+            }
+        }
+
+        [Test]
+        public async Task GivenNoTags_WhenCreating_ThenEmptyTagArrayIsReturned()
+        {
+            using HttpResponseMessage response = await CreateMemoryAsync("Content", "source", 0.9m);
+            using JsonDocument document = await GetMemoriesDocumentAsync();
+
+            await AssertResponseAsync(response, HttpStatusCode.OK);
+            Assert.That(document.RootElement.GetProperty("memories")[0].GetProperty("tags").GetArrayLength(), Is.Zero);
         }
 
         [Test]

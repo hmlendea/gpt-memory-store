@@ -48,6 +48,17 @@ namespace GptMemoryStore.UnitTests.Api.Responses
         }
 
         [Test]
+        public void GivenTags_WhenConstructingSummaryItem_ThenTagsAreMapped()
+        {
+            GptMemorySummary summary = BuildTestSummary("id-1", "A concise summary");
+            summary.Tags = ["project", "mcp"];
+
+            GetMemorySummaryResponse item = new(summary);
+
+            Assert.That(item.Tags, Is.EqualTo(["project", "mcp"]));
+        }
+
+        [Test]
         public void GivenSummaryResponse_WhenSerialised_ThenNoContentFieldIsPresent()
         {
             GetMemorySummaryResponse response = new(BuildTestSummary("id-1", "A concise summary"));

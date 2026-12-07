@@ -88,6 +88,17 @@ namespace GptMemoryStore.UnitTests.Api.Responses
         }
 
         [Test]
+        public void GivenTags_WhenConstructingMemoryResponse_ThenTagsAreMapped()
+        {
+            GptMemory memory = BuildTestMemory();
+            memory.Tags = ["project", "mcp"];
+
+            GetMemoryResponse response = new(memory);
+
+            Assert.That(response.Tags, Is.EqualTo(["project", "mcp"]));
+        }
+
+        [Test]
         public void GivenMemory_WhenConstructing_ThenSourceIsSet()
         {
             GptMemory memory = BuildTestMemory();

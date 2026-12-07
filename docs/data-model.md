@@ -81,6 +81,7 @@ public sealed class GptMemory
   "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
   "content": "User prefers concise responses",
   "summary": "Prefers concise responses",
+  "tags": ["profile", "responses"],
   "source": "profile-sync",
   "confidence": 0.95
 }
@@ -99,6 +100,7 @@ public sealed class GptMemorySummary
     public DateTimeOffset CreatedDateTime { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset? UpdatedDateTime { get; set; }
     public string Summary { get; set; } = string.Empty;
+    public IEnumerable<string> Tags { get; set; } = [];
 }
 ```
 
@@ -165,6 +167,7 @@ public abstract class EntityBase
     "UpdatedTimestamp": "2024-01-15T11:00:00.0000000+00:00",
     "Content": "User prefers concise responses",
     "Summary": "Prefers concise responses",
+    "Tags": ["profile", "responses"],
     "Source": "profile-sync",
     "Confidence": 0.95
   }
@@ -188,6 +191,12 @@ internal static GptMemoryDataObject ToDataObject(this GptMemory domainModel)
         summary = string.Empty;
     }
 
+    IEnumerable<string> tags = domainModel.Tags;
+    if (tags is null)
+    {
+        tags = [];
+    }
+
     return new()
     {
         Id = domainModel.Id,
@@ -195,6 +204,7 @@ internal static GptMemoryDataObject ToDataObject(this GptMemory domainModel)
         UpdatedTimestamp = domainModel.UpdatedDateTime?.ToString(DateTimeFormat),
         Content = domainModel.Content,
         Summary = summary,
+        Tags = tags.ToList(),
         Source = domainModel.Source,
         Confidence = domainModel.Confidence
     };
@@ -212,6 +222,12 @@ internal static GptMemory ToServiceModel(this GptMemoryDataObject dataObject)
         summary = string.Empty;
     }
 
+    IEnumerable<string> tags = dataObject.Tags;
+    if (tags is null)
+    {
+        tags = [];
+    }
+
     return new()
     {
         Id = dataObject.Id,
@@ -219,6 +235,7 @@ internal static GptMemory ToServiceModel(this GptMemoryDataObject dataObject)
         UpdatedDateTime = ParseNullableTimestamp(dataObject.UpdatedTimestamp),
         Content = dataObject.Content,
         Summary = summary,
+        Tags = tags.ToList(),
         Source = dataObject.Source,
         Confidence = dataObject.Confidence
     };
@@ -259,6 +276,7 @@ private static string DateTimeFormat => "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'fffffff
 | `UpdatedDateTime` | `UpdatedTimestamp` | ✅ Exact (null ↔ null) |
 | `Content` | `Content` | ✅ Exact |
 | `Summary` | `Summary` | ✅ Exact (`null` normalised to empty) |
+| `Tags` | `Tags` | ✅ Exact (`null` normalised to empty) |
 | `Source` | `Source` | ✅ Exact |
 | `Confidence` | `Confidence` | ✅ Exact (decimal) |
 
@@ -274,11 +292,17 @@ private static string DateTimeFormat => "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'fffffff
 public sealed class CreateMemoryRequest
 {
     public string Content { get; set; }
+    public string Summary { get; set; }
+    public IEnumerable<string> Tags { get; set; }
     public string Source { get; set; }
     public decimal Confidence { get; set; }
     public string Id { get; set; }  // Ignored by controller
 }
 ```
+
+**Request validation:** Each request implements `IValidatableObject`, which normalises and validates
+its tags through the shared `MemoryTagNormalizer` rules (trim, lower-case, de-duplicate, configured
+count and length limits) so invalid tags return `400 Bad Request`.
 
 **Controller behavior:** Creates new `GptMemory` with generated ID and current timestamp; ignores `Id` from request.
 
@@ -291,12 +315,14 @@ public sealed class UpdateMemoryRequest
 {
     public string Id { get; set; }
     public string Content { get; set; }
+    public string Summary { get; set; }
+    public IEnumerable<string> Tags { get; set; }
     public string Source { get; set; }
     public decimal Confidence { get; set; }
 }
 ```
 
-**Controller behavior:** Sets `UpdatedDateTime = DateTimeOffset.Now`; service preserves `CreatedDateTime` from existing record.
+**Controller behavior:** Sets `UpdatedDateTime = DateTimeOffset.Now`; service preserves `CreatedDateTime` from existing record and replaces the complete tag set.
 
 ### GetMemoryRequest / GetMemoriesRequest / DeleteMemoryRequest
 
@@ -315,6 +341,8 @@ public sealed class GetMemoryResponse
         CreatedDateTime = memory.CreatedDateTime;
         UpdatedDateTime = memory.UpdatedDateTime;
         Content = memory.Content;
+        Summary = memory.Summary;
+        Tags = memory.Tags;
         Source = memory.Source;
         Confidence = memory.Confidence;
     }
@@ -323,6 +351,8 @@ public sealed class GetMemoryResponse
     public DateTimeOffset CreatedDateTime { get; }
     public DateTimeOffset? UpdatedDateTime { get; }
     public string Content { get; }
+    public string Summary { get; }
+    public IEnumerable<string> Tags { get; }
     public string Source { get; }
     public decimal Confidence { get; }
 }
