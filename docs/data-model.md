@@ -85,6 +85,33 @@ public sealed class GptMemory
 
 ---
 
+## Domain Model: GptMemorySummary
+
+**Location:** `GptMemoryStore/Service/Models/GptMemorySummary.cs`
+
+```csharp
+public sealed class GptMemorySummary
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public DateTimeOffset CreatedDateTime { get; set; } = DateTimeOffset.Now;
+    public DateTimeOffset? UpdatedDateTime { get; set; }
+    public string Summary { get; set; } = string.Empty;
+}
+```
+
+`GptMemorySummary` is the summary-only projection returned by
+`IMemoryService.GetSummaries(page, pageSize)`. It deliberately exposes no `Content`, `Source`, or
+`Confidence` property so summary retrieval cannot leak full record bodies; legacy records without a
+summary are projected with an empty string.
+
+**Paging:** Summaries are ordered by the same canonical ordering as full records and grouped by the
+`maxSummaryPageCharacters` budget, charging each record
+`recordMetadataReserveCharacters + summary.Length`. The result is a
+`PagedResult<GptMemorySummary>` exposing `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`
+and `nextPage`.
+
+---
+
 ## Persistence Model: GptMemoryDataObject
 
 **Location:** `GptMemoryStore/DataAccess/DataObjects/GptMemoryDataObject.cs`

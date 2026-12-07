@@ -21,14 +21,16 @@ GptMemoryStore.UnitTests/
 │   ├── Requests/CreateMemoryRequestTests.cs # Dynamic request length validation guard
 │   └── Responses/
 │       ├── GetMemoryResponseTests.cs      # Single memory response DTO
-│       └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
+│       ├── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
+│       └── GetMemorySummariesResponseTests.cs # Summary collection response DTO
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
-│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, pagination, serialisation contract
+│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, pagination, summary retrieval, serialisation contract
 └── Service/
     ├── MemoryPaginationTests.cs       # Service page budgets and metadata
-    └── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation
+    ├── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation and operation logging
+    └── MemorySummaryRetrievalTests.cs # Summary projection, budget paging and legacy records
 ```
 
 ### Test Patterns
@@ -88,6 +90,14 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Constructor** | Id set, CreatedDateTime formatted, UpdatedDateTime formatted (with value), UpdatedDateTime null handling, Content set, Summary set/default, Source set, Confidence set, Confidence boundary values (0.0, 0.5, 1.0), Empty Content, Empty Source |
 
+#### GetMemorySummariesResponseTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Constructor** | Summary fields and pagination metadata map correctly |
+| **Serialisation** | Summary records exclude `content`, `source` and `confidence` |
+| **Empty result** | Empty summaries have zero count and totals |
+
 #### GetMemoriesResponseTests.cs
 
 | Category | Tests |
@@ -95,6 +105,14 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Constructor/Count** | Empty count zero, Empty list empty, Three memories count three, Single memory contains that memory, Count equals memories count |
 | **Ordering** | Different UpdatedDateTime → descending, Null UpdatedDateTime → CreatedDateTime descending, Mixed → UpdatedDateTime takes priority |
 | **Pagination metadata** | `PagedResult` maps page, page size, total count, total pages, `hasMore` and `nextPage`; last page has `nextPage = null`; empty result has zero totals and `count` |
+
+#### MemorySummaryRetrievalTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Projection** | IDs, timestamps and summaries map correctly; summary models expose no content; legacy null summaries become empty |
+| **Paging** | Empty totals, summary character budget, continuation across every page, out-of-range page totals |
+| **Validation** | Invalid page and page-size values are rejected |
 
 #### MemoryPaginationTests.cs
 
@@ -118,10 +136,11 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | Category | Tests |
 |----------|-------|
 | **Read tools** | Empty collection page and zero totals, service page order and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
+| **Summary tool** | Default and explicit pagination, per-field summary mapping, legacy empty summary, first budget-safe page with `hasMore`/`nextPage`, concatenated pages within the response budget, serialisation contract with no `content`/`source`/`confidence`, page and page-size validation before the service call, retrieval failure identity |
 | **Paging** | Omitted pagination maps the first budget-safe page and metadata, `hasMore`/`nextPage` on continuation pages, last page has `nextPage = null`, default and custom maximum page size rejected before the service call, a seeded 49-record collection serialises within the response budget, concatenated pages return every record exactly once |
 | **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, confidence and identifier validation |
 | **Limits** | Default and custom summary limits, custom content limit, validation before any service call |
-| **Serialisation** | Memory contract (`id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence`) and collection contract (`memories`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) camel-case contracts |
+| **Serialisation** | Memory contract (`id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence`) and collection contract (`memories`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) camel-case contracts; summary contract (`id`, `createdDateTime`, `updatedDateTime`, `summary`) and summary collection contract (`summaries`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) |
 
 ### Test Helpers
 
@@ -159,7 +178,7 @@ GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
-├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination and structured content
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
@@ -169,6 +188,9 @@ GptMemoryStore.IntegrationTests/
 ├── MemoriesPaginationBudgetIntegrationTests.cs # Serialised pages within a lowered response budget
 ├── MemoriesPaginationLimitsIntegrationTests.cs # Custom maxPageSize rejection
 ├── MemoriesPaginationDefaultsIntegrationTests.cs # Configured default page size and page budget
+├── MemoriesSummariesIntegrationTests.cs    # Summary endpoint shape, routing and validation
+├── MemoriesSummariesBudgetIntegrationTests.cs # Summary page budget and response size
+├── MemoriesSummariesOrderingIntegrationTests.cs # Summary ordering across pages
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
 
@@ -312,6 +334,19 @@ public void TearDown()
 | `GivenExistingMemory_WhenGettingByIdentifier_ThenAllFieldsAreReturned` | Single record with all fields |
 | `GivenUnknownIdentifier_WhenGettingByIdentifier_ThenServerErrorResponseIsReturned` | 500 for missing |
 
+#### Summary retrieval (GET /Memories/summaries)
+
+| Test | Description |
+|------|-------------|
+| `GivenEmptyStore_WhenGettingSummaries_ThenEmptySuccessResponseIsReturned` | Empty summary page has zero totals |
+| `GivenSeveralMemories_WhenGettingSummaries_ThenOnlySummaryFieldsAreReturned` | Summary response excludes full-memory fields |
+| `GivenManyMemories_WhenGettingSummariesWithoutPagination_ThenThePageStopsAtTheSummaryCharacterBudget` | Summary page obeys the configured character budget |
+| `GivenMemoriesWithDifferentRevisionTimes_WhenGettingSummaries_ThenGlobalOrderingIsPreserved` | Summary pages preserve global revision ordering |
+| `GivenInvalidPagination_WhenGettingSummaries_ThenBadRequestIsReturned` | Invalid pagination is rejected |
+| `GivenLiteralSummariesSegment_WhenRequesting_ThenSummariesActionIsSelected` | Literal route selects the summary action |
+| `GivenGuidIdentifier_WhenRequestingSingleMemory_ThenByIdActionIsStillSelected` | Identifier route remains selected for single records |
+| `GivenNoAuthorisationHeader_WhenGettingSummaries_ThenServerErrorIsReturned` | Summary retrieval keeps API-key authorisation |
+
 #### Pagination (GET /Memories)
 
 | Test | Description |
@@ -371,6 +406,15 @@ public void TearDown()
 | `GivenPageSizeAboveConfiguredMaximum_WhenCallingGetAll_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
 | `GivenAnAuthenticatedProtocolClient_WhenCallingGetById_ThenTheSingleMemoryContractIsUnchanged` | `memory_get` keeps its non-paged record shape |
 | `GivenStoredMemories_WhenGettingAll_ThenTheFirstPageIncludesSummaries` | `memory_get_all` returns summaries in the paged result |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingGetSummariesSchema_ThenPaginationParametersAreOptionalNullableIntegers` | `memory_get_summaries` exposes `page` and `pageSize` as optional nullable integers |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingGetSummariesAnnotations_ThenItIsReadOnlyAndIdempotent` | `memory_get_summaries` is read-only and idempotent |
+| `GivenOmittedPagination_WhenCallingGetSummaries_ThenDefaultPageAndSizeAreUsed` | Omitted pagination returns the first summary page with defaults |
+| `GivenExplicitPagination_WhenCallingGetSummaries_ThenSummariesAndMetadataAreReturned` | Explicit pagination returns the requested summary page and metadata |
+| `GivenMemoryWithSummary_WhenCallingGetSummaries_ThenSummaryFieldsMatch` | Summary records carry `id`, timestamps and `summary`, never `content`, `source` or `confidence` |
+| `GivenLegacyMemoryWithoutSummary_WhenCallingGetSummaries_ThenEmptySummaryIsReturned` | Records without a summary return an empty summary |
+| `GivenManyMemories_WhenCallingGetSummaries_ThenTheFirstBudgetSafePageIsReturnedWithHasMoreAndNextPage` | Summary pages obey the character budget and expose continuation metadata |
+| `GivenEverySummaryPage_WhenCallingGetSummaries_ThenTheSerialisedResponseStaysWithinTheBudget` | Every summary page serialises within `maxResponseCharacters` |
+| `GivenPageSizeAboveConfiguredMaximum_WhenCallingGetSummaries_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
 
 ---
 

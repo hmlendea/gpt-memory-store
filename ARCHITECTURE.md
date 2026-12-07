@@ -123,7 +123,7 @@ The principal runtime sequence is:
 |-----------|----------------|------------------------|-----------------------|
 | `Program` and `Startup` | Create and configure the web host, middleware pipeline, data-store initialisation, and routes. | ASP.NET Core, configuration, DI container | Host-owned for process lifetime |
 | `MemoriesController` | Define `/Memories` operations, construct request/response DTOs, and pass API-key authorisation to NuciAPI. | `IMemoryService`, `SecuritySettings`, NuciAPI controller base | Controller activation is owned by ASP.NET Core |
-| `MemoryService` | Log, map, and execute create, retrieve, revise, and delete operations. | `IFileRepository<GptMemoryDataObject>`, `ILogger` | Singleton |
+| `MemoryService` | Log, map, and execute create, full-record and summary-only retrieve, revise, and delete operations. | `IFileRepository<GptMemoryDataObject>`, `ILogger` | Singleton |
 | `JsonRepository<GptMemoryDataObject>` | Persist memory data objects at the configured JSON path. | NuciDAL, `DataStoreSettings` path | Singleton |
 | `NuciLogger` | Emit structured lifecycle events for memory operations. | `NuciLoggerSettings` | Singleton |
 | `MemoryTools` | Expose structured MCP read/write operations through `IMemoryService`. | MCP SDK, `IMemoryService` | SDK-created instances |
@@ -157,6 +157,8 @@ Paths:
 Responsibilities:
 - Own CRUD orchestration, domain model representation, data-object mapping, and structured operation logging.
 - Preserve the existing record's creation timestamp during revision.
+- Return budget-aware pages for both full records and summary-only projections; summary pages charge
+  the `maxSummaryPageCharacters` budget and never expose record content.
 
 Boundary rules:
 - `MemoryService` uses repository and logger interfaces, not a concrete JSON store.
@@ -169,13 +171,14 @@ Paths:
 - `GptMemoryStore/Configuration/McpSettings.cs`
 
 Responsibilities:
-- Expose five structured tools over stateless Streamable HTTP at `/mcp`.
+- Expose six structured tools over stateless Streamable HTTP at `/mcp`.
 - Validate OAuth bearer tokens and the configured scope, and publish protected-resource metadata.
 
 Boundary rules:
 - The endpoint is mapped only when `McpSettings:IsEnabled` is true.
 - MCP uses the external OAuth authority; the application does not issue tokens or accept the REST API key.
 - Tools depend on `IMemoryService`, not repositories.
+- Read tools, including the summary-only `memory_get_summaries`, return budget-aware pages and never expose fields beyond their documented contract.
 
 ### Persistence and Configuration
 

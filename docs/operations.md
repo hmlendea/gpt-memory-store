@@ -94,6 +94,7 @@ kubectl rollout restart deployment/gpt-memory-store
 | Store path | `DataStoreSettings__MemoryStorePath` | Yes |
 | Log path | `NuciLoggerSettings__LogFilePath` | Yes |
 | Enable/disable file logging | `NuciLoggerSettings__IsFileOutputEnabled` | Yes |
+| Summary page budget or page-size limits | `LimitsSettings__MaxSummaryPageCharacters`, `LimitsSettings__DefaultPageSize`, `LimitsSettings__MaxPageSize` | Yes |
 
 ### API Key Rotation
 
@@ -175,6 +176,19 @@ grep "a1b2c3d4" /var/log/gpt-memory-store/logfile.log | jq .
 ```
 
 ---
+
+## Legacy Summary Backfill
+
+Older records may have an empty summary because summaries are optional and no automatic store rewrite
+is performed. Backfill through the API:
+
+1. Request `GET /Memories/summaries` and follow `nextPage` until `hasMore` is `false`.
+2. For each empty summary, generate a concise summary and call `PUT /Memories` with the record's
+   existing fields and the new summary.
+3. Request the summaries endpoint again and confirm that all intended records have summaries.
+
+The update preserves the record's creation timestamp and changes its revision timestamp. Restart the
+service after changing any `limitsSettings` value before starting the backfill.
 
 ## Backup Operations
 

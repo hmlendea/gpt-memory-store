@@ -128,6 +128,68 @@ defaults to `limitsSettings.defaultPageSize` (default `50`) and must be between 
 
 ---
 
+### Get Memory Summaries
+
+Retrieves one budget-safe page of memory summaries ordered by revision time (descending), then
+creation time (descending). Summary records never include `content`, `source` or `confidence`, so a
+client can survey a large store without exhausting the response budget.
+
+**Request**
+```
+GET /Memories/summaries?page=1&pageSize=50
+Authorization: Bearer <api-key>
+```
+
+Both query parameters are optional and follow the same rules as `GET /Memories`: `page` defaults to
+`1` and must be at least `1`; `pageSize` defaults to `limitsSettings.defaultPageSize` (default `50`)
+and must be between `1` and `limitsSettings.maxPageSize` (default `200`). Non-numeric, zero and
+out-of-range values return `400 Bad Request`.
+
+**Response**
+```json
+{
+  "summaries": [
+    {
+      "id": "string",
+      "createdDateTime": "2024-01-15T10:30:00.0000000+00:00",
+      "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
+      "summary": "string"
+    }
+  ],
+  "count": 1,
+  "page": 1,
+  "pageSize": 50,
+  "totalCount": 1,
+  "totalPages": 1,
+  "hasMore": false,
+  "nextPage": null
+}
+```
+
+**Response Fields**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| summaries | array | Collection of summary records in the current page |
+| count | integer | Number of records in the current page |
+| page | integer | Current page number |
+| pageSize | integer | Requested or configured page size |
+| totalCount | integer | Total number of stored records |
+| totalPages | integer | Total number of budget-safe pages |
+| hasMore | boolean | Whether a further page exists |
+| nextPage | integer or null | Number of the next page, or `null` on the last page |
+
+The page stops at `limitsSettings.maxSummaryPageCharacters` (default `9,000`) before the record
+count ceiling when necessary. Continue requesting `nextPage` while `hasMore` is `true`. A summary
+record contains only `id`, `createdDateTime`, `updatedDateTime` and `summary`; it never carries
+`content`, `source` or `confidence`.
+
+**Error Responses**
+- 400 Bad Request: invalid `page` or `pageSize`
+- 500 Internal Server Error: authentication failure, repository errors, or unhandled exceptions
+
+---
+
 ### Get Memory by ID
 
 Retrieves a single memory record by its identifier.
@@ -267,6 +329,14 @@ No rate limiting is implemented by the application. Deployments should implement
 
 ---
 
+## Route Segments
+
+A literal first path segment after `/Memories` is routed to its dedicated action instead of
+`GET /Memories/{id}` because literal segments take precedence over route parameters. The
+`summaries` segment is reserved by `GET /Memories/summaries`, so `summaries` cannot be used as a
+memory identifier. Memory identifiers are GUIDs, so this reservation is not restrictive in practice.
+As further literal collection actions are added, their segments become reserved in the same way.
+
 ## Pagination and Filtering
 
 `GET /Memories` returns a budget-safe page ordered by `updatedDateTime` descending, then
@@ -284,3 +354,16 @@ its totals. The character budgets keep collection responses below the configured
 
 Pagination is implemented in the service so direct callers and future collection endpoints use the
 same ordering and budget rules. Filtering endpoints are documented separately as they are added.
+
+## Legacy Summary Backfill
+
+Records created before summaries were introduced carry an empty summary. To backfill them without
+rewriting the store out of band:
+
+1. Call `GET /Memories/summaries` and follow `nextPage` until `hasMore` is `false`.
+2. For each record whose `summary` is empty, generate a concise summary and call `PUT /Memories`
+   with that record's `id`, its existing `content`, `source` and `confidence`, and the new `summary`.
+3. Re-read `GET /Memories/summaries` to confirm coverage.
+
+Updates preserve each record's original creation timestamp and refresh its revision timestamp, so a
+backfill is visible in revision ordering.
