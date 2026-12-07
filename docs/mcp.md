@@ -61,6 +61,8 @@ All tools return structured content. Read tools are idempotent; update and delet
 | `memory_get_by_tag` | Read | Yes | `tag`, optional `page`, optional `pageSize` | One budget-safe page of complete memories carrying the exact tag, ordered by updated then created timestamp descending, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
 | `memory_get_summaries_by_tag` | Read | Yes | `tag`, optional `page`, optional `pageSize` | One budget-safe page of summaries carrying the exact tag, without content, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
 | `memory_get_tags` | Read | Yes | optional `page`, optional `pageSize` | One budget-safe page of distinct normalised tags in ordinal order, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
+| `memory_search` | Read | Yes | `pattern`, optional `page`, optional `pageSize` | One budget-safe page of complete memories whose content, summary or tags match the case-insensitive regular expression, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
+| `memory_search_summaries` | Read | Yes | `pattern`, optional `page`, optional `pageSize` | One budget-safe page of summaries whose summary or tags match the case-insensitive regular expression, without content, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
 | `memory_add` | Write | No | `content`, `source`, `confidence`, optional `summary`, optional `tags` | Created record including generated `id` |
 | `memory_update` | Write | Yes | `id`, `content`, `source`, `confidence`, optional `summary`, optional `tags` | Updated record; creation timestamp preserved |
 | `memory_delete` | Write | Yes | `id` | Confirmation with `id` and `deleted` |
@@ -76,6 +78,8 @@ All tools return structured content. Read tools are idempotent; update and delet
 `memory_get_by_tag` and `memory_get_summaries_by_tag` return one budget-safe page of the records carrying an exact tag. The `tag` argument is required and is normalised (trimmed and lower-cased) before matching, and matching is by exact token rather than by substring, so `work` never matches `workshop`. They share the pagination defaults and limits of the other read tools; `memory_get_by_tag` is bounded by `limitsSettings.maxFullMemoryPageCharacters` (default `21000`), while `memory_get_summaries_by_tag` is bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`). Continue requesting `nextPage` while `hasMore` is `true` to read every matching record. An unknown tag returns an empty page rather than an error, and a malformed tag produces a protocol error.
 
 `memory_get_many` retrieves several full records by identifier in one response. The `ids` argument is required and may contain repeated, comma-separated, or mixed values; each value is trimmed and split on commas, and duplicates are removed case-insensitively while first-request order is preserved. The number of distinct identifiers must not exceed `limitsSettings.maxBatchIdentifiers` (default `100`). The response is bounded by `limitsSettings.maxResponseCharacters` (default `24000`): records that do not fit are returned in `omittedIds`, and identifiers that do not exist are returned in `missingIds`. Prefer this tool over `memory_get_all` when several identifiers are already known.
+
+`memory_search` and `memory_search_summaries` return one budget-safe page of records matching a regular expression. The `pattern` argument is required, is not trimmed or lower-cased before matching, and is compiled with `RegexOptions.IgnoreCase | RegexOptions.CultureInvariant`, so matching is case-insensitive and pattern metacharacters such as `^`, `\d` and `|` apply. `memory_search` evaluates the pattern against each record's content, summary and tags and returns a record when any of those fields matches; `memory_search_summaries` evaluates the pattern against the summary and tags only and never inspects content, so a record whose content matches but whose summary and tags do not is excluded. Both tools share the pagination defaults and limits of the other read tools; `memory_search` is bounded by `limitsSettings.maxFullMemoryPageCharacters` (default `21000`), while `memory_search_summaries` is bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`). Continue requesting `nextPage` while `hasMore` is `true` to read every matching record. The pattern length is bounded by `limitsSettings.maxSearchPatternLength` (default `256`), and each match evaluation is bounded by `limitsSettings.searchTimeoutMilliseconds` (default `200` ms); a blank, over-length, invalid or expensive pattern produces a protocol error without reaching the service. A pattern with no matches returns an empty page rather than an error. Use `memory_get_tags` to discover the available tags.
 
 ### Collection Result Shape
 
@@ -199,7 +203,8 @@ As with the collection result, `count` reports the summaries in this response an
 - `content` and `summary` must not exceed the configured limits; tags must satisfy the configured count and length limits and the URL-safe tag format. The tools reject over-limit values before any service call.
 - `tag` on `memory_get_by_tag` and `memory_get_summaries_by_tag` must be non-blank, must not exceed `maxTagLength` (`64` by default) and must match `^[a-z0-9][a-z0-9._-]*$` after trimming and lower-casing.
 - `ids` on `memory_get_many` must contain at least one non-blank identifier and must not exceed the configured identifier limit after de-duplication.
-- All limits come from the `limitsSettings` configuration section, are validated at startup, and require a restart to change. The defaults are `maxContentLength` = `20000`, `maxSummaryLength` = `512`, `maxTagsPerMemory` = `20`, `maxTagLength` = `64` and `maxBatchIdentifiers` = `100`.
+- `pattern` on `memory_search` and `memory_search_summaries` must be non-blank, must be a valid regular expression, must not exceed `maxSearchPatternLength` (`256` by default) and must be evaluable within `searchTimeoutMilliseconds` (`200` ms by default).
+- All limits come from the `limitsSettings` configuration section, are validated at startup, and require a restart to change. The defaults are `maxContentLength` = `20000`, `maxSummaryLength` = `512`, `maxTagsPerMemory` = `20`, `maxTagLength` = `64`, `maxBatchIdentifiers` = `100`, `maxSearchPatternLength` = `256` and `searchTimeoutMilliseconds` = `200`.
 - Validation errors surface as protocol errors and never trigger service calls.
 
 ## Error Behaviour
@@ -236,6 +241,10 @@ enforces none of these rules in code. The expected workflow is:
 - Call `memory_get_tags` to discover the normalised tags in use before retrieving memories by tag,
   then call `memory_get_by_tag` for complete records or `memory_get_summaries_by_tag` for metadata
   only, following `nextPage` while `hasMore` is `true`.
+- Call `memory_search` for complete records, or `memory_search_summaries` for metadata only, whose
+  content, summary or tags match a case-insensitive regular expression; summary search never
+  inspects content. Follow `nextPage` while `hasMore` is `true`, and keep patterns specific because
+  each evaluation is bounded by `searchTimeoutMilliseconds`.
 - Revise a memory when the user corrects a stored fact or when consolidating an existing memory
   prevents duplication, preserving accurate details, source, and confidence.
 - Delete only on an explicit deletion request or a clear statement of invalidity, preferring a
