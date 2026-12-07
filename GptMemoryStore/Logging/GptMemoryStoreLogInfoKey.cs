@@ -22,7 +22,15 @@ namespace GptMemoryStore.Logging
 
         public static LogInfoKey Count => new GptMemoryStoreLogInfoKey(nameof(Count));
 
+        public static LogInfoKey FoundCount => new GptMemoryStoreLogInfoKey(nameof(FoundCount));
+
+        public static LogInfoKey MissingCount => new GptMemoryStoreLogInfoKey(nameof(MissingCount));
+
+        public static LogInfoKey OmittedCount => new GptMemoryStoreLogInfoKey(nameof(OmittedCount));
+
         public static LogInfoKey Page => new GptMemoryStoreLogInfoKey(nameof(Page));
+
+        public static LogInfoKey RequestedCount => new GptMemoryStoreLogInfoKey(nameof(RequestedCount));
 
         public static LogInfoKey PageSize => new GptMemoryStoreLogInfoKey(nameof(PageSize));
 

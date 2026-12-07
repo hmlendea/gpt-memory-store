@@ -80,6 +80,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Create** | Repository Add called with correct data, Summary defaults to empty, SaveChanges called, CreatedTimestamp set, configurable content/summary length validation before repository access, exception rethrow on Add, exception rethrow on SaveChanges |
 | **Get(id)** | Id mapped, Content mapped, Summary mapped and legacy-null normalisation, Source mapped, Confidence mapped, CreatedDateTime mapped, UpdatedDateTime null handling, UpdatedDateTime mapped, exception rethrow |
+| **Get(ids)** | Request-order results, duplicate and case-insensitive de-duplication, missing IDs, blank and empty validation, configured identifier limit, response-budget omissions, failure logging and bounded count logging |
 | **Get()** | Count correct, each memory mapped, empty collection, unpaged call still returns every memory, exception rethrow |
 | **Update** | Repository Update called with correct data, SaveChanges called, CreatedDateTime preserved, UpdatedTimestamp set, exception rethrow on Update, exception rethrow on Get during update |
 | **Delete** | Repository Remove called with correct ID, SaveChanges called, exception rethrow on Remove, exception rethrow on SaveChanges after Remove |

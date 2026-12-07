@@ -356,6 +356,15 @@ service.Get()
 `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; the unpaged `Get()` overload
 returns every record.
 
+### Batch Retrieval
+
+`IMemoryService.Get(IEnumerable<string> ids)` trims identifiers, rejects blank values, removes
+case-insensitive duplicates while preserving first-request order, and enforces
+`maxBatchIdentifiers`. Known records are returned until `maxResponseCharacters` is reached;
+unknown identifiers are returned in `MissingIds`, while known records not included because of the
+budget are returned in `OmittedIds`. Repository failures propagate after a failure operation is
+logged.
+
 ---
 
 ## Collection Ordering Rules

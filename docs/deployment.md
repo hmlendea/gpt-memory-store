@@ -304,7 +304,7 @@ curl -f http://127.0.0.1:5081/Memories -H "Authorization: Bearer $API_KEY" > /de
 ### Logs
 
 Structured logs (when enabled) include:
-- Operation: CreateMemory, GetMemory, GetMemories, GetMemorySummaries, UpdateMemory, DeleteMemory
+- Operation: CreateMemory, GetMemory, GetMemories, GetMemoriesByIds, GetMemorySummaries, UpdateMemory, DeleteMemory
 - Status: Started, Success, Failure
 - Context: IDs, content, source, confidence, counts
 
