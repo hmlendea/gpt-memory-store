@@ -35,5 +35,22 @@ namespace GptMemoryStore.Mcp.Mapping
                 NextPage = pagedMemories.NextPage
             };
         }
+
+        internal static MemoryTagsToolResult ToDataObject(this PagedResult<string> pagedTags)
+        {
+            string[] tags = [.. pagedTags.Items];
+
+            return new()
+            {
+                Tags = tags,
+                Count = tags.Length,
+                Page = pagedTags.Page,
+                PageSize = pagedTags.PageSize,
+                TotalCount = pagedTags.TotalCount,
+                TotalPages = pagedTags.TotalPages,
+                HasMore = pagedTags.HasMore,
+                NextPage = pagedTags.NextPage
+            };
+        }
     }
 }
