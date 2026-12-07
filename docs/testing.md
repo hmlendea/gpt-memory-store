@@ -27,7 +27,8 @@ GptMemoryStore.UnitTests/
 │       ├── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
 │       ├── GetMemoriesBatchResponseTests.cs # Batch response DTO (count, missingIds, omittedIds)
 │       ├── GetMemorySummariesResponseTests.cs # Summary collection response DTO
-│       └── GetMemorySummaryResponseTests.cs # Single summary response DTO, including tags
+│       ├── GetMemorySummaryResponseTests.cs # Single summary response DTO, including tags
+│       └── GetTagsResponseTests.cs         # Tag collection response DTO and pagination metadata
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
@@ -110,6 +111,12 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | Category | Tests |
 |----------|-------|
 | **Constructor** | Summary fields, tags and empty-tag defaults map correctly |
+
+#### GetTagsResponseTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Constructor** | Tags and pagination metadata map correctly; empty results have zero count and totals |
 
 #### GetMemoriesResponseTests.cs
 
@@ -220,6 +227,8 @@ GptMemoryStore.IntegrationTests/
 ├── MemoriesSummariesIntegrationTests.cs    # Summary endpoint shape, routing and validation
 ├── MemoriesSummariesBudgetIntegrationTests.cs # Summary page budget and response size
 ├── MemoriesSummariesOrderingIntegrationTests.cs # Summary ordering across pages
+├── MemoriesTagIntegrationTests.cs          # Tag endpoint discovery, paging and budget
+├── MemoriesLegacyTagIntegrationTests.cs    # Legacy tag normalisation
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
 
@@ -362,6 +371,19 @@ public void TearDown()
 | `GivenSeveralMemories_WhenGettingAll_ThenCountAndAllRecordsAreReturned` | Count matches, all returned |
 | `GivenExistingMemory_WhenGettingByIdentifier_ThenAllFieldsAreReturned` | Single record with all fields |
 | `GivenUnknownIdentifier_WhenGettingByIdentifier_ThenServerErrorResponseIsReturned` | 500 for missing |
+
+#### Tag discovery (GET /Memories/tags)
+
+| Test | Description |
+|------|-------------|
+| `GivenNoMemories_WhenGettingTags_ThenEmptySuccessResponseIsReturned` | Empty tags page has zero totals and no continuation |
+| `GivenMemoriesWithTags_WhenGettingTags_ThenDistinctSortedTagsAreReturned` | Tags are returned once in ordinal order |
+| `GivenTagsDifferingOnlyByCase_WhenGettingTags_ThenOneNormalisedTagIsReturned` | Legacy mixed-case tags are normalised during discovery |
+| `GivenManyTags_WhenGettingTagsWithoutPagination_ThenThePageStopsAtTheCharacterBudget` | Tag page obeys the configured summary budget |
+| `GivenSecondTagPage_WhenGettingTags_ThenTheRemainderIsReturnedAndHasMoreIsFalse` | Continuation returns the remaining tags exactly once |
+| `GivenInvalidPagination_WhenGettingTags_ThenBadRequestIsReturned` | Invalid page values are rejected |
+| `GivenNoAuthorisationHeader_WhenGettingTags_ThenServerErrorIsReturned` | Tag retrieval keeps API-key authorisation |
+| `GivenTagsResponse_WhenSerialising_ThenItStaysWithinTheResponseBudget` | Every serialised tag page stays within the response budget |
 
 #### Summary retrieval (GET /Memories/summaries)
 

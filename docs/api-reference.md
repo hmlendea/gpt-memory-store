@@ -194,6 +194,61 @@ record contains only `id`, `createdDateTime`, `updatedDateTime`, `summary` and `
 
 ---
 
+### Get Tags
+
+Retrieves one budget-safe page of distinct tags across every stored memory. Tags are normalised
+(trimmed and lower-cased) before de-duplication and sorted in ordinal ascending order, so a client
+can discover the available filter vocabulary without reading memory content.
+
+**Request**
+```
+GET /Memories/tags?page=1&pageSize=50
+Authorization: Bearer <api-key>
+```
+
+Both query parameters are optional and follow the same rules as `GET /Memories`: `page` defaults to
+`1` and must be at least `1`; `pageSize` defaults to `limitsSettings.defaultPageSize` (default `50`)
+and must be between `1` and `limitsSettings.maxPageSize` (default `200`). Non-numeric, zero and
+out-of-range values return `400 Bad Request`.
+
+**Response**
+```json
+{
+  "tags": ["mcp", "preferences", "profile"],
+  "count": 3,
+  "page": 1,
+  "pageSize": 50,
+  "totalCount": 3,
+  "totalPages": 1,
+  "hasMore": false,
+  "nextPage": null
+}
+```
+
+**Response Fields**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| tags | array | Distinct tags in the current page, ordinal ascending |
+| count | integer | Number of tags in the current page |
+| page | integer | Current page number |
+| pageSize | integer | Requested or configured page size |
+| totalCount | integer | Total number of distinct tags |
+| totalPages | integer | Total number of budget-safe pages |
+| hasMore | boolean | Whether a further page exists |
+| nextPage | integer or null | Number of the next page, or `null` on the last page |
+
+The page stops at `limitsSettings.maxSummaryPageCharacters` (default `9,000`) before the record
+count ceiling when necessary. Continue requesting `nextPage` while `hasMore` is `true`. A page
+beyond the last page returns an empty `tags` array with its totals preserved. The response never
+contains memory content.
+
+**Error Responses**
+- 400 Bad Request: invalid `page` or `pageSize`
+- 500 Internal Server Error: authentication failure, repository errors, or unhandled exceptions
+
+---
+
 ### Get Memories in Batch
 
 Retrieves several memory records by identifier in one response. Records are returned in request
@@ -398,10 +453,10 @@ No rate limiting is implemented by the application. Deployments should implement
 
 A literal first path segment after `/Memories` is routed to its dedicated action instead of
 `GET /Memories/{id}` because literal segments take precedence over route parameters. The
-`summaries` and `batch` segments are reserved by `GET /Memories/summaries` and `GET /Memories/batch`,
-so neither can be used as a memory identifier. Memory identifiers are GUIDs, so this reservation is
-not restrictive in practice. As further literal collection actions are added, their segments become
-reserved in the same way.
+`summaries`, `batch` and `tags` segments are reserved by `GET /Memories/summaries`,
+`GET /Memories/batch` and `GET /Memories/tags`, so none of them can be used as a memory identifier.
+Memory identifiers are GUIDs, so this reservation is not restrictive in practice. As further literal
+collection actions are added, their segments become reserved in the same way.
 
 ## Pagination and Filtering
 

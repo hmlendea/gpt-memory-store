@@ -411,7 +411,7 @@ namespace GptMemoryStore.Service
                 }
 
                 List<string> orderedTags = distinctTags.OrderBy(tag => tag, StringComparer.Ordinal).ToList();
-                List<List<string>> pages = CollectTagPages(orderedTags, pageSize);
+                List<IEnumerable<string>> pages = CollectTagPages(orderedTags, pageSize).ToList();
 
                 IEnumerable<string> items = [];
                 if (page <= pages.Count)

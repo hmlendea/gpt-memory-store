@@ -114,6 +114,34 @@ namespace GptMemoryStore.Api.Controllers
                 Authorisation);
         }
 
+        [HttpGet("tags")]
+        public ActionResult GetTags([FromQuery] GetTagsRequest request)
+        {
+            int page = 1;
+            if (request.Page is not null)
+            {
+                page = request.Page.Value;
+            }
+
+            int pageSize = memoryLimits.DefaultPageSize;
+            if (request.PageSize is not null)
+            {
+                pageSize = request.PageSize.Value;
+            }
+
+            if (pageSize < 1 || pageSize > memoryLimits.MaxPageSize)
+            {
+                return new BadRequestObjectResult(
+                    $"The page size must be between 1 and {memoryLimits.MaxPageSize}.");
+            }
+
+            return ProcessRequest(
+                request,
+                () => new NuciApiContentResponse<GetTagsResponse>(
+                    new GetTagsResponse(service.GetTags(page, pageSize))),
+                Authorisation);
+        }
+
         [HttpGet("batch")]
         public ActionResult GetBatch([FromQuery(Name = "ids")] IEnumerable<string> ids)
         {
