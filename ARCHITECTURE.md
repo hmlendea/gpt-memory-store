@@ -159,8 +159,9 @@ Paths:
 Responsibilities:
 - Own CRUD orchestration, domain model representation, data-object mapping, and structured operation logging.
 - Preserve the existing record's creation timestamp during revision.
-- Return budget-aware pages for full records, summary-only projections and distinct tag discovery;
-  summary and tag pages charge the `maxSummaryPageCharacters` budget and never expose record content.
+- Return budget-aware pages for full records, summary-only projections, distinct tag discovery and
+  exact tag-filtered retrieval; summary and tag pages charge the `maxSummaryPageCharacters` budget and
+  never expose record content.
 - Retrieve multiple records by identifier in request order, separating unknown identifiers from
   records omitted by the response budget.
 

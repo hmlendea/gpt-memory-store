@@ -400,6 +400,14 @@ unknown identifiers are returned in `MissingIds`, while known records not includ
 budget are returned in `OmittedIds`. Repository failures propagate after a failure operation is
 logged.
 
+### Tag-Filtered Retrieval
+
+`IMemoryService.GetByTag` and `GetSummariesByTag` normalise a requested tag by trimming and
+lower-casing it, then match complete tag tokens with ordinal comparison. A tag such as `work` never
+matches `workshop`. Both methods apply canonical revision ordering, the configured page-size limit,
+and the appropriate full-memory or summary character budget; summary results never expose content.
+
+
 ---
 
 ## Collection Ordering Rules

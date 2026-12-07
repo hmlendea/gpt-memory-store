@@ -36,7 +36,8 @@ GptMemoryStore.UnitTests/
 └── Service/
     ├── MemoryPaginationTests.cs       # Service page budgets and metadata
     ├── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation and operation logging
-    └── MemorySummaryRetrievalTests.cs # Summary projection, budget paging and legacy records
+    ├── MemorySummaryRetrievalTests.cs # Summary projection, budget paging and legacy records
+    └── MemoryTagRetrievalTests.cs     # Tag-filtered full and summary retrieval
 ```
 
 ### Test Patterns
@@ -89,6 +90,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Get(ids)** | Request-order results, duplicate and case-insensitive de-duplication, missing IDs, blank and empty validation, configured identifier limit, response-budget omissions, failure logging and bounded count logging |
 | **Get()** | Count correct, each memory mapped, empty collection, unpaged call still returns every memory, exception rethrow |
 | **GetTags** | Distinct ordinal tag discovery, legacy empty tags, budget and page-size grouping, continuation metadata, repository failure logging and bounded count/page metadata logging |
+| **GetByTag / GetSummariesByTag** | Exact-token matching, normalisation, substring exclusion, canonical ordering, pagination totals, summary-only projection, legacy empty tags and bounded tag/count logging |
 | **Update** | Repository Update called with correct data, SaveChanges called, CreatedDateTime preserved, UpdatedTimestamp set, exception rethrow on Update, exception rethrow on Get during update |
 | **Delete** | Repository Remove called with correct ID, SaveChanges called, exception rethrow on Remove, exception rethrow on SaveChanges after Remove |
 
@@ -155,6 +157,16 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Paging** | Concatenated pages contain every record exactly once in order, tied timestamps stay stable across pages, page echoed, page beyond the last page keeps totals |
 | **Validation** | Page or page size zero rejected, page size above the configured maximum rejected |
 | **Metadata** | Page, page size and total count logged without content values |
+
+#### MemoryTagRetrievalTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Matching** | Full records match exact tags, multiple tags, case-insensitive and trimmed inputs; substrings do not match |
+| **Paging** | Unknown tags return zero totals, tagged records use canonical ordering and preserve page totals |
+| **Summaries** | Summary retrieval projects only summary fields and retains tags |
+| **Validation** | Invalid tags and pagination values are rejected; legacy records without tags never match |
+| **Logging** | Tag, page, page size and bounded match count are logged without memory contents |
 
 #### LimitsSettingsTests.cs
 

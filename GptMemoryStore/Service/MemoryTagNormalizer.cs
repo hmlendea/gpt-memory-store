@@ -62,6 +62,36 @@ namespace GptMemoryStore.Service
             return normalisedTags;
         }
 
+        public static string NormaliseTag(string tag, MemoryLimits limits)
+        {
+            if (tag is null)
+            {
+                throw new ArgumentException("The tag must not be blank.", nameof(tag));
+            }
+
+            string normalisedTag = tag.Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(normalisedTag))
+            {
+                throw new ArgumentException("The tag must not be blank.", nameof(tag));
+            }
+
+            if (normalisedTag.Length > limits.MaxTagLength)
+            {
+                throw new ArgumentException(
+                    $"The tag length ({normalisedTag.Length}) must not exceed {limits.MaxTagLength} characters.",
+                    nameof(tag));
+            }
+
+            if (!IsValidTag(normalisedTag))
+            {
+                throw new ArgumentException(
+                    "Tags may contain only lowercase letters, digits, periods, underscores and hyphens, and must start with a letter or digit.",
+                    nameof(tag));
+            }
+
+            return normalisedTag;
+        }
+
         public static IEnumerable<string> NormaliseStored(IEnumerable<string>? tags)
         {
             if (tags is null)
