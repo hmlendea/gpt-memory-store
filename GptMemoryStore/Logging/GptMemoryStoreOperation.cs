@@ -18,6 +18,8 @@ namespace GptMemoryStore.Logging
 
         public static Operation GetMemorySummaries => new GptMemoryStoreOperation(nameof(GetMemorySummaries));
 
+        public static Operation GetTags => new GptMemoryStoreOperation(nameof(GetTags));
+
         public static Operation UpdateMemory => new GptMemoryStoreOperation(nameof(UpdateMemory));
 
         public static Operation DeleteMemory => new GptMemoryStoreOperation(nameof(DeleteMemory));

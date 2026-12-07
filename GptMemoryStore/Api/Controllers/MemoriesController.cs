@@ -38,6 +38,7 @@ namespace GptMemoryStore.Api.Controllers
             {
                 MemoryValidation.ValidateContent(request.Content, memoryLimits);
                 MemoryValidation.ValidateSummary(summary, memoryLimits);
+                MemoryTagNormalizer.Normalise(request.Tags, memoryLimits);
             }
             catch (ArgumentException exception)
             {
@@ -50,6 +51,7 @@ namespace GptMemoryStore.Api.Controllers
                 {
                     Content = request.Content,
                     Summary = summary,
+                    Tags = request.Tags,
                     Source = request.Source,
                     Confidence = request.Confidence
                 }),
@@ -112,6 +114,34 @@ namespace GptMemoryStore.Api.Controllers
                 Authorisation);
         }
 
+        [HttpGet("tags")]
+        public ActionResult GetTags([FromQuery] GetTagsRequest request)
+        {
+            int page = 1;
+            if (request.Page is not null)
+            {
+                page = request.Page.Value;
+            }
+
+            int pageSize = memoryLimits.DefaultPageSize;
+            if (request.PageSize is not null)
+            {
+                pageSize = request.PageSize.Value;
+            }
+
+            if (pageSize < 1 || pageSize > memoryLimits.MaxPageSize)
+            {
+                return new BadRequestObjectResult(
+                    $"The page size must be between 1 and {memoryLimits.MaxPageSize}.");
+            }
+
+            return ProcessRequest(
+                request,
+                () => new NuciApiContentResponse<GetTagsResponse>(
+                    new GetTagsResponse(service.GetTags(page, pageSize))),
+                Authorisation);
+        }
+
         [HttpGet("batch")]
         public ActionResult GetBatch([FromQuery(Name = "ids")] IEnumerable<string> ids)
         {
@@ -156,6 +186,7 @@ namespace GptMemoryStore.Api.Controllers
             {
                 MemoryValidation.ValidateContent(request.Content, memoryLimits);
                 MemoryValidation.ValidateSummary(summary, memoryLimits);
+                MemoryTagNormalizer.Normalise(request.Tags, memoryLimits);
             }
             catch (ArgumentException exception)
             {
@@ -170,6 +201,7 @@ namespace GptMemoryStore.Api.Controllers
                     UpdatedDateTime = DateTimeOffset.Now,
                     Content = request.Content,
                     Summary = summary,
+                    Tags = request.Tags,
                     Source = request.Source,
                     Confidence = request.Confidence
                 }),

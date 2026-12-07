@@ -42,6 +42,7 @@ namespace GptMemoryStore.UnitTests.Service
         public void GivenValidMemory_WhenCreating_ThenRepositoryAddIsCalledWithCorrectData()
         {
             GptMemory memory = BuildTestMemory();
+            memory.Tags = ["Project"];
 
             service.Create(memory);
 
@@ -50,6 +51,8 @@ namespace GptMemoryStore.UnitTests.Service
                     Equals(dataObject.Id, memory.Id) &&
                     Equals(dataObject.Content, memory.Content) &&
                     Equals(dataObject.Summary, string.Empty) &&
+                    dataObject.Tags.Count == 1 &&
+                    dataObject.Tags[0] == "project" &&
                     Equals(dataObject.Source, memory.Source) &&
                     Equals(dataObject.Confidence, memory.Confidence) &&
                     Equals(dataObject.CreatedTimestamp, "2012-09-05T10:30:00.0000000+00:00") &&
@@ -98,6 +101,31 @@ namespace GptMemoryStore.UnitTests.Service
             GptMemory result = service.Get(dataObject.Id);
 
             Assert.That(result.Summary, Is.Empty);
+        }
+
+        [Test]
+        public void GivenLegacyDataObjectWithoutTags_WhenMappingToServiceModel_ThenTagsAreEmpty()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject();
+            dataObject.Tags = null!;
+            repositoryMock.Setup(repository => repository.Get(dataObject.Id)).Returns(dataObject);
+
+            GptMemory result = service.Get(dataObject.Id);
+
+            Assert.That(result.Tags, Is.Empty);
+        }
+
+        [Test]
+        public void GivenNullTags_WhenCreating_ThenDataObjectTagsAreEmpty()
+        {
+            GptMemory memory = BuildTestMemory();
+            memory.Tags = null!;
+
+            service.Create(memory);
+
+            repositoryMock.Verify(
+                repository => repository.Add(It.Is<GptMemoryDataObject>(dataObject => dataObject.Tags.Count == 0)),
+                Times.Once);
         }
 
         [Test]
@@ -442,6 +470,7 @@ namespace GptMemoryStore.UnitTests.Service
                 Assert.That(result.Id, Is.EqualTo(dataObject.Id));
                 Assert.That(result.Content, Is.EqualTo(dataObject.Content));
                 Assert.That(result.Summary, Is.EqualTo(string.Empty));
+                Assert.That(result.Tags, Is.Empty);
                 Assert.That(result.Source, Is.EqualTo(dataObject.Source));
                 Assert.That(result.Confidence, Is.EqualTo(dataObject.Confidence));
                 Assert.That(
@@ -723,6 +752,25 @@ namespace GptMemoryStore.UnitTests.Service
         }
 
         [Test]
+        public void GivenTags_WhenCreating_ThenLogsContainTagCountButNotTagValues()
+        {
+            GptMemory memory = BuildTestMemory();
+            memory.Tags = ["preferences"];
+
+            service.Create(memory);
+
+            loggerMock.Verify(
+                logger => logger.Info(
+                    It.Is<Operation>(operation => operation.Name == nameof(GptMemoryStoreOperation.CreateMemory)),
+                    It.IsAny<OperationStatus>(),
+                    It.IsAny<IEnumerable<LogInfo>>(),
+                    It.Is<LogInfo[]>(logInfos =>
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.TagCount) && logInfo.Value == "1") &&
+                        logInfos.All(logInfo => logInfo.Value != "preferences"))),
+                Times.Once);
+        }
+
+        [Test]
         public void GivenValidMemory_WhenCreating_ThenLogsMetadataWithoutTextValues()
         {
             GptMemory memory = BuildTestMemory();
@@ -773,6 +821,163 @@ namespace GptMemoryStore.UnitTests.Service
                     It.IsAny<IEnumerable<LogInfo>>(),
                     It.Is<LogInfo[]>(logInfos => logInfos.All(
                         logInfo => logInfo.Value != dataObject.Summary && logInfo.Value != dataObject.Content))),
+                Times.Once);
+        }
+
+        [Test]
+        public void GivenNoMemories_WhenGettingFirstTagPage_ThenResultIsEmpty()
+        {
+            repositoryMock.Setup(repository => repository.GetAll()).Returns([]);
+
+            PagedResult<string> result = service.GetTags(1, 50);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Items, Is.Empty);
+                Assert.That(result.TotalCount, Is.Zero);
+                Assert.That(result.TotalPages, Is.Zero);
+                Assert.That(result.HasMore, Is.False);
+            }
+        }
+
+        [Test]
+        public void GivenMemoriesWithOverlappingTags_WhenGettingTags_ThenEachTagAppearsOnce()
+        {
+            GptMemoryDataObject first = BuildTestDataObject("id-613", "Ilarion Pintilie content");
+            first.Tags = ["profile", "preferences"];
+            GptMemoryDataObject second = BuildTestDataObject("id-873", "Vasile Ciupitu content");
+            second.Tags = ["preferences", "projects"];
+            repositoryMock.Setup(repository => repository.GetAll()).Returns([first, second]);
+
+            PagedResult<string> result = service.GetTags(1, 50);
+
+            Assert.That(result.Items, Is.EqualTo(["preferences", "profile", "projects"]));
+        }
+
+        [Test]
+        public void GivenMemoriesWithDifferentTags_WhenGettingTags_ThenTagsAreSortedOrdinallyAscending()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject();
+            dataObject.Tags = ["zeta", "alpha", "beta"];
+            repositoryMock.Setup(repository => repository.GetAll()).Returns([dataObject]);
+
+            Assert.That(service.GetTags(1, 50).Items, Is.EqualTo(["alpha", "beta", "zeta"]));
+        }
+
+        [Test]
+        public void GivenStoredTagsDifferingOnlyByCase_WhenGettingTags_ThenOneNormalisedTagIsReturned()
+        {
+            GptMemoryDataObject first = BuildTestDataObject("id-613", "Ilarion Pintilie content");
+            first.Tags = ["Profile"];
+            GptMemoryDataObject second = BuildTestDataObject("id-873", "Vasile Ciupitu content");
+            second.Tags = [" profile ", "PROFILE"];
+            repositoryMock.Setup(repository => repository.GetAll()).Returns([first, second]);
+
+            Assert.That(service.GetTags(1, 50).Items, Is.EqualTo(["profile"]));
+        }
+
+        [Test]
+        public void GivenLegacyMemoriesWithoutTags_WhenGettingTags_ThenTheyContributeNothing()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject();
+            dataObject.Tags = null!;
+            repositoryMock.Setup(repository => repository.GetAll()).Returns([dataObject]);
+
+            Assert.That(service.GetTags(1, 50).Items, Is.Empty);
+        }
+
+        [Test]
+        public void GivenManyTags_WhenGettingFirstTagPage_ThenThePageStopsAtTheCharacterBudget()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject();
+            dataObject.Tags = ["alpha", "bravo", "charlie"];
+            repositoryMock.Setup(repository => repository.GetAll()).Returns([dataObject]);
+            service = new(
+                repositoryMock.Object,
+                loggerMock.Object,
+                new MemoryLimits { MaxSummaryPageCharacters = 26 });
+
+            PagedResult<string> result = service.GetTags(1, 50);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Items, Is.EqualTo(["alpha", "bravo"]));
+                Assert.That(result.TotalCount, Is.EqualTo(3));
+                Assert.That(result.HasMore, Is.True);
+            }
+        }
+
+        [Test]
+        public void GivenManyTags_WhenConcatenatingAllPages_ThenEveryTagAppearsExactlyOnceInOrder()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject();
+            dataObject.Tags = ["zeta", "alpha", "beta", "gamma"];
+            repositoryMock.Setup(repository => repository.GetAll()).Returns([dataObject]);
+            service = new(
+                repositoryMock.Object,
+                loggerMock.Object,
+                new MemoryLimits { MaxSummaryPageCharacters = 16 });
+
+            List<string> tags = [];
+            PagedResult<string> result = service.GetTags(1, 50);
+            while (true)
+            {
+                tags.AddRange(result.Items);
+                if (!result.HasMore)
+                {
+                    break;
+                }
+
+                result = service.GetTags(result.NextPage!.Value, 50);
+            }
+
+            Assert.That(tags, Is.EqualTo(["alpha", "beta", "gamma", "zeta"]));
+            Assert.That(tags, Is.Unique);
+        }
+
+        [Test]
+        public void GivenRepositoryFailure_WhenGettingTags_ThenExceptionIsLoggedAndPropagated()
+        {
+            InvalidOperationException failure = new("repository failure");
+            repositoryMock.Setup(repository => repository.GetAll()).Throws(failure);
+
+            Exception? thrown = null;
+            try
+            {
+                service.GetTags(1, 50);
+            }
+            catch (InvalidOperationException exception)
+            {
+                thrown = exception;
+            }
+
+            Assert.That(thrown, Is.SameAs(failure));
+            loggerMock.Verify(
+                logger => logger.Error(
+                    It.Is<Operation>(operation => operation.Name == nameof(GptMemoryStoreOperation.GetTags)),
+                    It.Is<OperationStatus>(status => status.Name == nameof(OperationStatus.Failure)),
+                    It.IsAny<IEnumerable<LogInfo>>()),
+                Times.Once);
+        }
+
+        [Test]
+        public void GivenTags_WhenGettingTags_ThenDistinctTagCountAndPageMetadataAreLogged()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject();
+            dataObject.Tags = ["alpha", "beta"];
+            repositoryMock.Setup(repository => repository.GetAll()).Returns([dataObject]);
+
+            service.GetTags(1, 50);
+
+            loggerMock.Verify(
+                logger => logger.Debug(
+                    It.Is<Operation>(operation => operation.Name == nameof(GptMemoryStoreOperation.GetTags)),
+                    It.Is<OperationStatus>(status => status.Name == nameof(OperationStatus.Success)),
+                    It.Is<IEnumerable<LogInfo>>(logInfos =>
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.Page) && logInfo.Value == "1") &&
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.PageSize) && logInfo.Value == "50")),
+                    It.Is<LogInfo[]>(logInfos =>
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.TotalCount) && logInfo.Value == "2"))),
                 Times.Once);
         }
 

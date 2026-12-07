@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace GptMemoryStore.Mcp.Models
 {
@@ -11,5 +12,7 @@ namespace GptMemoryStore.Mcp.Models
         public DateTimeOffset? UpdatedDateTime { get; set; }
 
         public string Summary { get; set; } = string.Empty;
+
+        public IEnumerable<string> Tags { get; set; } = [];
     }
 }

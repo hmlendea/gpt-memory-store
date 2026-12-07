@@ -20,10 +20,14 @@ namespace GptMemoryStore.Service
     {
         private readonly MemoryPageBudget memoryPageBudget = new(memoryLimits);
         private readonly MemorySummaryPageBudget memorySummaryPageBudget = new(memoryLimits);
+
+        private static int TagMetadataReserveCharacters => 8;
+
         public void Create(GptMemory memory)
         {
             MemoryValidation.ValidateContent(memory.Content, memoryLimits);
             MemoryValidation.ValidateSummary(memory.Summary, memoryLimits);
+            memory.Tags = MemoryTagNormalizer.Normalise(memory.Tags, memoryLimits);
 
             IEnumerable<LogInfo> logInfos =
             [
@@ -36,6 +40,7 @@ namespace GptMemoryStore.Service
                 logInfos,
                 new LogInfo(GptMemoryStoreLogInfoKey.ContentLength, GetLength(memory.Content)),
                 new LogInfo(GptMemoryStoreLogInfoKey.SummaryLength, GetLength(memory.Summary)),
+                new LogInfo(GptMemoryStoreLogInfoKey.TagCount, memory.Tags.Count()),
                 new LogInfo(GptMemoryStoreLogInfoKey.MaxContentLength, memoryLimits.MaxContentLength),
                 new LogInfo(GptMemoryStoreLogInfoKey.MaxSummaryLength, memoryLimits.MaxSummaryLength),
                 new LogInfo(GptMemoryStoreLogInfoKey.Source, memory.Source),
@@ -334,7 +339,8 @@ namespace GptMemoryStore.Service
                         Id = memory.Id,
                         CreatedDateTime = memory.CreatedDateTime,
                         UpdatedDateTime = memory.UpdatedDateTime,
-                        Summary = memory.Summary
+                        Summary = memory.Summary,
+                        Tags = memory.Tags.ToList()
                     });
                 PagedResult<GptMemorySummary> result = memorySummaryPageBudget.Create(summaries, page, pageSize);
 
@@ -359,10 +365,119 @@ namespace GptMemoryStore.Service
             }
         }
 
+        public PagedResult<string> GetTags(int page, int pageSize)
+        {
+            if (page < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(page), page, "The page number must be at least 1.");
+            }
+
+            if (pageSize < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(pageSize), pageSize, "The page size must be at least 1.");
+            }
+
+            if (pageSize > memoryLimits.MaxPageSize)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(pageSize),
+                    pageSize,
+                    $"The page size must not exceed {memoryLimits.MaxPageSize}.");
+            }
+
+            IEnumerable<LogInfo> logInfos =
+            [
+                new LogInfo(GptMemoryStoreLogInfoKey.Page, page),
+                new LogInfo(GptMemoryStoreLogInfoKey.PageSize, pageSize)
+            ];
+
+            logger.Info(
+                GptMemoryStoreOperation.GetTags,
+                OperationStatus.Started,
+                logInfos,
+                new LogInfo(GptMemoryStoreLogInfoKey.MaxSummaryPageCharacters, memoryLimits.MaxSummaryPageCharacters));
+
+            try
+            {
+                HashSet<string> distinctTags = new(StringComparer.Ordinal);
+                IEnumerable<GptMemory> memories = repository.GetAll().ToServiceModels();
+
+                foreach (GptMemory memory in memories)
+                {
+                    foreach (string tag in MemoryTagNormalizer.NormaliseStored(memory.Tags))
+                    {
+                        distinctTags.Add(tag);
+                    }
+                }
+
+                List<string> orderedTags = distinctTags.OrderBy(tag => tag, StringComparer.Ordinal).ToList();
+                List<IEnumerable<string>> pages = CollectTagPages(orderedTags, pageSize).ToList();
+
+                IEnumerable<string> items = [];
+                if (page <= pages.Count)
+                {
+                    items = pages[page - 1];
+                }
+
+                PagedResult<string> result = new(items, page, pageSize, orderedTags.Count, pages.Count);
+                logger.Debug(
+                    GptMemoryStoreOperation.GetTags,
+                    OperationStatus.Success,
+                    logInfos,
+                    new LogInfo(GptMemoryStoreLogInfoKey.Count, result.Items.Count()),
+                    new LogInfo(GptMemoryStoreLogInfoKey.TotalCount, result.TotalCount),
+                    new LogInfo(GptMemoryStoreLogInfoKey.TotalPages, result.TotalPages));
+
+                return result;
+            }
+            catch (Exception)
+            {
+                logger.Error(
+                    GptMemoryStoreOperation.GetTags,
+                    OperationStatus.Failure,
+                    logInfos);
+
+                throw;
+            }
+        }
+
+        private IEnumerable<IEnumerable<string>> CollectTagPages(
+            IEnumerable<string> orderedTags,
+            int pageSize)
+        {
+            List<List<string>> pages = [];
+            List<string> currentPage = [];
+            int currentCharacters = 0;
+
+            foreach (string tag in orderedTags)
+            {
+                int tagCharacters = tag.Length + TagMetadataReserveCharacters;
+                if (currentPage.Count > 0 &&
+                    (currentPage.Count >= pageSize ||
+                    currentCharacters + tagCharacters > memoryLimits.MaxSummaryPageCharacters))
+                {
+                    pages.Add(currentPage);
+                    currentPage = [];
+                    currentCharacters = 0;
+                }
+
+                currentPage.Add(tag);
+                currentCharacters += tagCharacters;
+            }
+
+            if (currentPage.Count > 0)
+            {
+                pages.Add(currentPage);
+            }
+
+            return pages;
+        }
+
         public void Update(GptMemory memory)
         {
             MemoryValidation.ValidateContent(memory.Content, memoryLimits);
             MemoryValidation.ValidateSummary(memory.Summary, memoryLimits);
+            memory.Tags = MemoryTagNormalizer.Normalise(memory.Tags, memoryLimits);
 
             IEnumerable<LogInfo> logInfos =
             [
@@ -375,6 +490,7 @@ namespace GptMemoryStore.Service
                 logInfos,
                 new LogInfo(GptMemoryStoreLogInfoKey.ContentLength, GetLength(memory.Content)),
                 new LogInfo(GptMemoryStoreLogInfoKey.SummaryLength, GetLength(memory.Summary)),
+                new LogInfo(GptMemoryStoreLogInfoKey.TagCount, memory.Tags.Count()),
                 new LogInfo(GptMemoryStoreLogInfoKey.MaxContentLength, memoryLimits.MaxContentLength),
                 new LogInfo(GptMemoryStoreLogInfoKey.MaxSummaryLength, memoryLimits.MaxSummaryLength),
                 new LogInfo(GptMemoryStoreLogInfoKey.Source, memory.Source),

@@ -98,7 +98,14 @@ namespace GptMemoryStore.IntegrationTests
             string source,
             decimal confidence,
             string identifier)
-            => CreateMemoryAsync(content, source, confidence, string.Empty, identifier);
+            => CreateMemoryAsync(content, source, confidence, string.Empty, identifier, []);
+
+        protected Task<HttpResponseMessage> CreateMemoryWithTagsAsync(
+            string content,
+            string source,
+            decimal confidence,
+            IEnumerable<string> tags)
+            => CreateMemoryAsync(content, source, confidence, string.Empty, string.Empty, tags);
 
         protected async Task<HttpResponseMessage> CreateMemoryAsync(
             string content,
@@ -106,12 +113,22 @@ namespace GptMemoryStore.IntegrationTests
             decimal confidence,
             string summary,
             string identifier)
+            => await CreateMemoryAsync(content, source, confidence, summary, identifier, []);
+
+        private async Task<HttpResponseMessage> CreateMemoryAsync(
+            string content,
+            string source,
+            decimal confidence,
+            string summary,
+            string identifier,
+            IEnumerable<string> tags)
         {
             string requestJson = JsonSerializer.Serialize(new
             {
                 id = identifier,
                 content,
                 summary,
+                tags,
                 source,
                 confidence
             });
@@ -131,18 +148,36 @@ namespace GptMemoryStore.IntegrationTests
             decimal confidence)
             => UpdateMemoryAsync(identifier, content, source, confidence, string.Empty);
 
+        protected Task<HttpResponseMessage> UpdateMemoryWithTagsAsync(
+            string identifier,
+            string content,
+            string source,
+            decimal confidence,
+            IEnumerable<string> tags)
+            => UpdateMemoryAsync(identifier, content, source, confidence, string.Empty, tags);
+
         protected async Task<HttpResponseMessage> UpdateMemoryAsync(
             string identifier,
             string content,
             string source,
             decimal confidence,
             string summary)
+            => await UpdateMemoryAsync(identifier, content, source, confidence, summary, []);
+
+        private async Task<HttpResponseMessage> UpdateMemoryAsync(
+            string identifier,
+            string content,
+            string source,
+            decimal confidence,
+            string summary,
+            IEnumerable<string> tags)
         {
             string requestJson = JsonSerializer.Serialize(new
             {
                 id = identifier,
                 content,
                 summary,
+                tags,
                 source,
                 confidence
             });

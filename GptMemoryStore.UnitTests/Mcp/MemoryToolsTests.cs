@@ -22,7 +22,7 @@ namespace GptMemoryStore.UnitTests.Mcp
         private static readonly JsonSerializerOptions serializerOptions = new(JsonSerializerDefaults.Web);
         private static readonly string[] expectedMemoryProperties =
         [
-            "id", "createdDateTime", "updatedDateTime", "content", "summary", "source", "confidence"
+            "id", "createdDateTime", "updatedDateTime", "content", "summary", "tags", "source", "confidence"
         ];
         private static readonly string[] expectedCollectionProperties =
         [
@@ -30,7 +30,7 @@ namespace GptMemoryStore.UnitTests.Mcp
         ];
         private static readonly string[] expectedSummaryProperties =
         [
-            "id", "createdDateTime", "updatedDateTime", "summary"
+            "id", "createdDateTime", "updatedDateTime", "summary", "tags"
         ];
         private static readonly string[] expectedSummaryCollectionProperties =
         [
@@ -39,6 +39,10 @@ namespace GptMemoryStore.UnitTests.Mcp
         private static readonly string[] expectedBatchProperties =
         [
             "memories", "count", "missingIds", "omittedIds"
+        ];
+        private static readonly string[] expectedTagsProperties =
+        [
+            "tags", "count", "page", "pageSize", "totalCount", "totalPages", "hasMore", "nextPage"
         ];
         private static readonly string[] expectedOrder =
         [
@@ -985,6 +989,225 @@ namespace GptMemoryStore.UnitTests.Mcp
                 Assert.That(document.GetProperty("missingIds").EnumerateArray().Single().GetString(), Is.EqualTo("missing-id"));
                 Assert.That(document.GetProperty("omittedIds").EnumerateArray().Single().GetString(), Is.EqualTo("omitted-id"));
             }
+        }
+
+        [Test]
+        public void GivenTags_WhenAdding_ThenTagsArePersistedAndReturnedNormalised()
+        {
+            serviceMock.Setup(service => service.Create(It.IsAny<GptMemory>()));
+
+            MemoryToolResult result = tools.Add(
+                "Content", "Source", 0.613m, serviceMock.Object, null, ["Project", " MCP "]);
+            string[] expectedTags = ["project", "mcp"];
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Tags, Is.EqualTo(["project", "mcp"]));
+            }
+
+            serviceMock.Verify(service => service.Create(It.Is<GptMemory>(memory =>
+                memory.Tags.SequenceEqual(expectedTags))), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenNoTags_WhenAdding_ThenEmptyTagListIsReturned()
+        {
+            serviceMock.Setup(service => service.Create(It.IsAny<GptMemory>()));
+
+            MemoryToolResult result = tools.Add("Content", "Source", 0.613m, serviceMock.Object);
+
+            Assert.That(result.Tags, Is.Empty);
+            serviceMock.Verify(service => service.Create(It.Is<GptMemory>(memory =>
+                !memory.Tags.Any())), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenTooManyOrInvalidTags_WhenAddingOrUpdating_ThenValidationPreventsServiceCalls()
+        {
+            IEnumerable<string> tooMany = Enumerable.Range(1, 21).Select(index => $"tag-{index}");
+            string[] invalid = ["invalid tag"];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    () => tools.Add("Content", "Source", 0.613m, serviceMock.Object, null, [.. tooMany]),
+                    Throws.InstanceOf<ArgumentException>());
+                Assert.That(
+                    () => tools.Update("id-613", "Content", "Source", 0.613m, serviceMock.Object, null, invalid),
+                    Throws.InstanceOf<ArgumentException>());
+            });
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenTagsAboveCustomLimits_WhenAddingOrUpdating_ThenValidationPreventsServiceCalls()
+        {
+            MemoryTools customTools = new(new MemoryLimits { MaxTagsPerMemory = 2, MaxTagLength = 8 });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    () => customTools.Add("Content", "Source", 0.613m, serviceMock.Object, null, ["one", "two", "three"]),
+                    Throws.InstanceOf<ArgumentException>());
+                Assert.That(
+                    () => customTools.Update("id-613", "Content", "Source", 0.613m, serviceMock.Object, null, ["toolongtag"]),
+                    Throws.InstanceOf<ArgumentException>());
+            });
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenTags_WhenUpdating_ThenTheEntireTagSetIsReplaced()
+        {
+            GptMemory updated = BuildMemory("id-613");
+            updated.Tags = ["replacement"];
+            serviceMock.Setup(service => service.Update(It.IsAny<GptMemory>()));
+            serviceMock.Setup(service => service.Get("id-613")).Returns(updated);
+
+            MemoryToolResult result = tools.Update(
+                "id-613", "Content", "Source", 0.613m, serviceMock.Object, null, ["Replacement"]);
+            string[] expectedTags = ["replacement"];
+
+            Assert.That(result.Tags, Is.EqualTo(["replacement"]));
+            serviceMock.Verify(service => service.Update(It.Is<GptMemory>(memory =>
+                memory.Tags.SequenceEqual(expectedTags))), Times.Once);
+            serviceMock.Verify(service => service.Get("id-613"), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenMemoriesWithTags_WhenGettingOrGettingAll_ThenTagsAreReturned()
+        {
+            GptMemory memory = BuildMemory("id-613");
+            memory.Tags = ["project", "mcp"];
+            serviceMock.Setup(service => service.Get("id-613")).Returns(memory);
+            serviceMock.Setup(service => service.Get(1, 50))
+                .Returns(new PagedResult<GptMemory>([memory], 1, 50, 1, 1));
+
+            MemoryToolResult byId = tools.Get("id-613", serviceMock.Object);
+            MemoryCollectionToolResult collection = tools.GetAll(serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(byId.Tags, Is.EqualTo(["project", "mcp"]));
+                Assert.That(collection.Memories.Single().Tags, Is.EqualTo(["project", "mcp"]));
+            }
+
+            serviceMock.Verify(service => service.Get("id-613"), Times.Once);
+            serviceMock.Verify(service => service.Get(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenMemoriesWithTags_WhenGettingSummaries_ThenSummariesExposeTags()
+        {
+            GptMemorySummary summary = BuildSummary("id-613");
+            summary.Tags = ["project", "mcp"];
+            serviceMock.Setup(service => service.GetSummaries(1, 50))
+                .Returns(new PagedResult<GptMemorySummary>([summary], 1, 50, 1, 1));
+
+            MemorySummaryCollectionToolResult result = tools.GetSummaries(serviceMock.Object);
+
+            Assert.That(result.Summaries.Single().Tags, Is.EqualTo(["project", "mcp"]));
+            serviceMock.Verify(service => service.GetSummaries(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenMemoriesWithOverlappingTags_WhenCallingGetTags_ThenDistinctSortedTagsAreReturned()
+        {
+            serviceMock.Setup(service => service.GetTags(1, 50))
+                .Returns(new PagedResult<string>(["alpha", "beta"], 1, 50, 2, 1));
+
+            MemoryTagsToolResult result = tools.GetTags(serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Tags, Is.EqualTo(["alpha", "beta"]));
+                Assert.That(result.Count, Is.EqualTo(2));
+                Assert.That(result.Page, Is.EqualTo(1));
+                Assert.That(result.PageSize, Is.EqualTo(50));
+                Assert.That(result.TotalCount, Is.EqualTo(2));
+                Assert.That(result.TotalPages, Is.EqualTo(1));
+                Assert.That(result.HasMore, Is.False);
+                Assert.That(result.NextPage, Is.Null);
+            }
+
+            serviceMock.Verify(service => service.GetTags(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenManyTags_WhenCallingGetTags_ThenTheFirstBudgetSafePageIsReturnedWithHasMoreAndNextPage()
+        {
+            MemoryLimits limits = new();
+            MemoryTools tagsTools = new(limits);
+            IEnumerable<string> tags = Enumerable.Range(0, 600).Select(index => $"tag{index:D4}");
+            int totalPages = 3;
+            serviceMock.Setup(service => service.GetTags(1, limits.DefaultPageSize))
+                .Returns(new PagedResult<string>(tags.Take(200), 1, limits.DefaultPageSize, 600, totalPages));
+
+            MemoryTagsToolResult result = tagsTools.GetTags(serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Count, Is.EqualTo(200));
+                Assert.That(result.TotalCount, Is.EqualTo(600));
+                Assert.That(result.TotalPages, Is.EqualTo(totalPages));
+                Assert.That(result.HasMore, Is.True);
+                Assert.That(result.NextPage, Is.EqualTo(2));
+            }
+
+            serviceMock.Verify(service => service.GetTags(1, limits.DefaultPageSize), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenTagsResult_WhenSerialisingTheToolResult_ThenTheCamelCaseContractIncludesPaginationMetadata()
+        {
+            serviceMock.Setup(service => service.GetTags(1, 50))
+                .Returns(new PagedResult<string>(["alpha"], 1, 50, 1, 1));
+
+            MemoryTagsToolResult result = tools.GetTags(serviceMock.Object);
+            JsonElement document = JsonSerializer.SerializeToElement(result, serializerOptions);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(
+                    document.EnumerateObject().Select(property => property.Name),
+                    Is.EqualTo(expectedTagsProperties));
+                Assert.That(document.GetProperty("tags").EnumerateArray().Single().GetString(), Is.EqualTo("alpha"));
+                Assert.That(document.GetProperty("count").GetInt32(), Is.EqualTo(1));
+                Assert.That(document.GetProperty("page").GetInt32(), Is.EqualTo(1));
+                Assert.That(document.GetProperty("pageSize").GetInt32(), Is.EqualTo(50));
+                Assert.That(document.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+                Assert.That(document.GetProperty("totalPages").GetInt32(), Is.EqualTo(1));
+                Assert.That(document.GetProperty("hasMore").GetBoolean(), Is.False);
+                Assert.That(document.GetProperty("nextPage").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            }
+
+            serviceMock.Verify(service => service.GetTags(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPageZero_WhenCallingGetTags_ThenTheToolFails()
+        {
+            Assert.That(
+                () => tools.GetTags(serviceMock.Object, 0),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPageSizeAboveConfiguredMaximum_WhenCallingGetTags_ThenTheToolFails()
+        {
+            Assert.That(
+                () => tools.GetTags(serviceMock.Object, null, 201),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            serviceMock.VerifyNoOtherCalls();
         }
 
         private static IEnumerable<IEnumerable<string>> InvalidIds =>

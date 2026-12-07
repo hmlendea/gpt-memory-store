@@ -19,17 +19,20 @@ This document describes the testing strategy, structure, and conventions for GPT
 GptMemoryStore.UnitTests/
 ├── Api/
 │   ├── Requests/
-│   │   ├── CreateMemoryRequestTests.cs  # Dynamic request length validation guard
-│   │   └── GetMemoriesBatchRequestTests.cs # Batch identifier splitting, trimming and validation
+│   │   ├── CreateMemoryRequestTests.cs  # Dynamic request length and tag validation guard
+│   │   ├── GetMemoriesBatchRequestTests.cs # Batch identifier splitting, trimming and validation
+│   │   └── UpdateMemoryRequestTests.cs # Update tag validation
 │   └── Responses/
-│       ├── GetMemoryResponseTests.cs      # Single memory response DTO
+│       ├── GetMemoryResponseTests.cs      # Single memory response DTO, including tags
 │       ├── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
 │       ├── GetMemoriesBatchResponseTests.cs # Batch response DTO (count, missingIds, omittedIds)
-│       └── GetMemorySummariesResponseTests.cs # Summary collection response DTO
+│       ├── GetMemorySummariesResponseTests.cs # Summary collection response DTO
+│       ├── GetMemorySummaryResponseTests.cs # Single summary response DTO, including tags
+│       └── GetTagsResponseTests.cs         # Tag collection response DTO and pagination metadata
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
-│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary validation, pagination, summary retrieval, serialisation contract
+│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary and tag validation, pagination, summary and tag retrieval, serialisation contract
 └── Service/
     ├── MemoryPaginationTests.cs       # Service page budgets and metadata
     ├── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation and operation logging
@@ -85,6 +88,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Get(id)** | Id mapped, Content mapped, Summary mapped and legacy-null normalisation, Source mapped, Confidence mapped, CreatedDateTime mapped, UpdatedDateTime null handling, UpdatedDateTime mapped, exception rethrow |
 | **Get(ids)** | Request-order results, duplicate and case-insensitive de-duplication, missing IDs, blank and empty validation, configured identifier limit, response-budget omissions, failure logging and bounded count logging |
 | **Get()** | Count correct, each memory mapped, empty collection, unpaged call still returns every memory, exception rethrow |
+| **GetTags** | Distinct ordinal tag discovery, legacy empty tags, budget and page-size grouping, continuation metadata, repository failure logging and bounded count/page metadata logging |
 | **Update** | Repository Update called with correct data, SaveChanges called, CreatedDateTime preserved, UpdatedTimestamp set, exception rethrow on Update, exception rethrow on Get during update |
 | **Delete** | Repository Remove called with correct ID, SaveChanges called, exception rethrow on Remove, exception rethrow on SaveChanges after Remove |
 
@@ -92,15 +96,27 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 
 | Category | Tests |
 |----------|-------|
-| **Constructor** | Id set, CreatedDateTime formatted, UpdatedDateTime formatted (with value), UpdatedDateTime null handling, Content set, Summary set/default, Source set, Confidence set, Confidence boundary values (0.0, 0.5, 1.0), Empty Content, Empty Source |
+| **Constructor** | Id set, CreatedDateTime formatted, UpdatedDateTime formatted (with value), UpdatedDateTime null handling, Content set, Summary set/default, Tags mapped, Source set, Confidence set, Confidence boundary values (0.0, 0.5, 1.0), Empty Content, Empty Source |
 
 #### GetMemorySummariesResponseTests.cs
 
 | Category | Tests |
 |----------|-------|
-| **Constructor** | Summary fields and pagination metadata map correctly |
+| **Constructor** | Summary fields, tags and pagination metadata map correctly |
 | **Serialisation** | Summary records exclude `content`, `source` and `confidence` |
 | **Empty result** | Empty summaries have zero count and totals |
+
+#### GetMemorySummaryResponseTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Constructor** | Summary fields, tags and empty-tag defaults map correctly |
+
+#### GetTagsResponseTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Constructor** | Tags and pagination metadata map correctly; empty results have zero count and totals |
 
 #### GetMemoriesResponseTests.cs
 
@@ -154,11 +170,12 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Read tools** | Empty collection page and zero totals, service page order and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
 | **Summary tool** | Default and explicit pagination, per-field summary mapping, legacy empty summary, first budget-safe page with `hasMore`/`nextPage`, concatenated pages within the response budget, serialisation contract with no `content`/`source`/`confidence`, page and page-size validation before the service call, retrieval failure identity |
+| **Tag tool** | Distinct sorted tag discovery with metadata, first budget-safe page with `hasMore`/`nextPage`, camel-case tags contract (`tags`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`), page and page-size validation before the service call |
 | **Paging** | Omitted pagination maps the first budget-safe page and metadata, `hasMore`/`nextPage` on continuation pages, last page has `nextPage = null`, default and custom maximum page size rejected before the service call, a seeded 49-record collection serialises within the response budget, concatenated pages return every record exactly once |
 | **Batch tool** | Request-order results, comma-separated splitting and trimming, duplicate collapsing, missing identifiers alongside found records, empty/blank and over-limit identifier validation before the service call, response-budget omissions, camel-case batch contract (`memories`, `count`, `missingIds`, `omittedIds`) |
-| **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, confidence and identifier validation |
-| **Limits** | Default and custom summary limits, custom content limit, validation before any service call |
-| **Serialisation** | Memory contract (`id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence`) and collection contract (`memories`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) camel-case contracts; summary contract (`id`, `createdDateTime`, `updatedDateTime`, `summary`) and summary collection contract (`summaries`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) |
+| **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, tag normalisation and replacement, omitted tags, default and custom tag count/length validation, confidence and identifier validation |
+| **Limits** | Default and custom summary limits, custom content limit, default and custom tag limits, validation before any service call |
+| **Serialisation** | Memory contract (`id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `tags`, `source`, `confidence`), collection contract (`memories`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`), summary contract (`id`, `createdDateTime`, `updatedDateTime`, `summary`, `tags`), summary collection contract (`summaries`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) and tags contract (`tags`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) camel-case contracts |
 
 ### Test Helpers
 
@@ -196,7 +213,7 @@ GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
-├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, batch retrieval and structured content
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, tags, batch retrieval and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
@@ -211,6 +228,8 @@ GptMemoryStore.IntegrationTests/
 ├── MemoriesSummariesIntegrationTests.cs    # Summary endpoint shape, routing and validation
 ├── MemoriesSummariesBudgetIntegrationTests.cs # Summary page budget and response size
 ├── MemoriesSummariesOrderingIntegrationTests.cs # Summary ordering across pages
+├── MemoriesTagIntegrationTests.cs          # Tag endpoint discovery, paging and budget
+├── MemoriesLegacyTagIntegrationTests.cs    # Legacy tag normalisation
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
 
@@ -354,6 +373,19 @@ public void TearDown()
 | `GivenExistingMemory_WhenGettingByIdentifier_ThenAllFieldsAreReturned` | Single record with all fields |
 | `GivenUnknownIdentifier_WhenGettingByIdentifier_ThenServerErrorResponseIsReturned` | 500 for missing |
 
+#### Tag discovery (GET /Memories/tags)
+
+| Test | Description |
+|------|-------------|
+| `GivenNoMemories_WhenGettingTags_ThenEmptySuccessResponseIsReturned` | Empty tags page has zero totals and no continuation |
+| `GivenMemoriesWithTags_WhenGettingTags_ThenDistinctSortedTagsAreReturned` | Tags are returned once in ordinal order |
+| `GivenTagsDifferingOnlyByCase_WhenGettingTags_ThenOneNormalisedTagIsReturned` | Legacy mixed-case tags are normalised during discovery |
+| `GivenManyTags_WhenGettingTagsWithoutPagination_ThenThePageStopsAtTheCharacterBudget` | Tag page obeys the configured summary budget |
+| `GivenSecondTagPage_WhenGettingTags_ThenTheRemainderIsReturnedAndHasMoreIsFalse` | Continuation returns the remaining tags exactly once |
+| `GivenInvalidPagination_WhenGettingTags_ThenBadRequestIsReturned` | Invalid page values are rejected |
+| `GivenNoAuthorisationHeader_WhenGettingTags_ThenServerErrorIsReturned` | Tag retrieval keeps API-key authorisation |
+| `GivenTagsResponse_WhenSerialising_ThenItStaysWithinTheResponseBudget` | Every serialised tag page stays within the response budget |
+
 #### Summary retrieval (GET /Memories/summaries)
 
 | Test | Description |
@@ -453,6 +485,19 @@ public void TearDown()
 | `GivenManyMemories_WhenCallingGetSummaries_ThenTheFirstBudgetSafePageIsReturnedWithHasMoreAndNextPage` | Summary pages obey the character budget and expose continuation metadata |
 | `GivenEverySummaryPage_WhenCallingGetSummaries_ThenTheSerialisedResponseStaysWithinTheBudget` | Every summary page serialises within `maxResponseCharacters` |
 | `GivenPageSizeAboveConfiguredMaximum_WhenCallingGetSummaries_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingWriteToolSchemas_ThenTagsIsOptionalAndNullable` | `tags` in `memory_add` and `memory_update` schemas is a nullable array absent from `required` |
+| `GivenTags_WhenAdding_ThenStructuredContentAndStoredRecordIncludeNormalisedTags` | Tags are trimmed, lower-cased and de-duplicated on add |
+| `GivenNoTags_WhenAdding_ThenEmptyTagsArrayIsReturned` | Omitting tags stores and returns an empty array |
+| `GivenInvalidTags_WhenAddingOrUpdating_ThenTheToolFails` | Over-limit counts and invalid characters produce a tool error on add and update |
+| `GivenTags_WhenUpdating_ThenTheEntireTagSetIsReplaced` | Update replaces the complete stored tag set |
+| `GivenMemoriesWithTags_WhenGettingSummaries_ThenSummariesExposeTags` | Summary records expose tags |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingGetTagsSchema_ThenPaginationParametersAreOptionalNullableIntegers` | `memory_get_tags` exposes `page` and `pageSize` as optional nullable integers |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingGetTagsAnnotations_ThenItIsReadOnlyAndIdempotent` | `memory_get_tags` is read-only and idempotent |
+| `GivenMemoriesWithOverlappingTags_WhenCallingGetTags_ThenDistinctSortedTagsAreReturned` | Distinct tags are returned once in ordinal order with pagination metadata |
+| `GivenNoMemories_WhenCallingGetTags_ThenAnEmptyPageIsReturned` | An empty store returns an empty tag page with zero totals |
+| `GivenManyTags_WhenCallingGetTags_ThenTheFirstBudgetSafePageIsReturnedWithHasMoreAndNextPage` | Tag pages obey the character budget and expose continuation metadata |
+| `GivenEveryTagPage_WhenCallingGetTags_ThenEveryTagAppearsOnceAndTheResponseStaysWithinTheBudget` | Following `nextPage` returns every tag exactly once within the response budget |
+| `GivenPageSizeAboveConfiguredMaximum_WhenCallingGetTags_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
 | `GivenAnAuthenticatedProtocolClient_WhenInspectingGetManySchema_ThenIdsIsARequiredArray` | `memory_get_many` exposes a required `ids` array in its schema |
 | `GivenAnAuthenticatedProtocolClient_WhenInspectingGetManyAnnotations_ThenItIsReadOnlyAndIdempotent` | `memory_get_many` is read-only and idempotent |
 | `GivenKnownIds_WhenCallingGetMany_ThenMemoriesAreReturnedInRequestOrder` | Requested records are returned in request order with count and identifier collections |

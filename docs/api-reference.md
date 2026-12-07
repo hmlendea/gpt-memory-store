@@ -39,6 +39,7 @@ Authorization: Bearer <api-key>
 {
   "content": "string",
   "summary": "string",
+  "tags": ["string"],
   "source": "string",
   "confidence": 0.95
 }
@@ -50,6 +51,7 @@ Authorization: Bearer <api-key>
 |-------|------|----------|-------------|
 | content | string | Yes | Free-text memory content; maximum from `limitsSettings.maxContentLength` (default 20,000) |
 | summary | string | No | Optional summary; defaults to empty; maximum from `limitsSettings.maxSummaryLength` (default 512) |
+| tags | array | No | Optional tags; trimmed, lower-cased, de-duplicated and validated against the configured count and length limits |
 | source | string | Yes | Free-text source identifier |
 | confidence | decimal | Yes | Confidence value (0.0 to 1.0) |
 | id | string | No | Ignored if provided; server generates a new GUID |
@@ -94,6 +96,7 @@ defaults to `limitsSettings.defaultPageSize` (default `50`) and must be between 
       "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
       "content": "string",
       "summary": "string",
+      "tags": ["string"],
       "source": "string",
       "confidence": 0.95
     }
@@ -153,7 +156,8 @@ out-of-range values return `400 Bad Request`.
       "id": "string",
       "createdDateTime": "2024-01-15T10:30:00.0000000+00:00",
       "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
-      "summary": "string"
+      "summary": "string",
+      "tags": ["string"]
     }
   ],
   "count": 1,
@@ -181,8 +185,63 @@ out-of-range values return `400 Bad Request`.
 
 The page stops at `limitsSettings.maxSummaryPageCharacters` (default `9,000`) before the record
 count ceiling when necessary. Continue requesting `nextPage` while `hasMore` is `true`. A summary
-record contains only `id`, `createdDateTime`, `updatedDateTime` and `summary`; it never carries
+record contains only `id`, `createdDateTime`, `updatedDateTime`, `summary` and `tags`; it never carries
 `content`, `source` or `confidence`.
+
+**Error Responses**
+- 400 Bad Request: invalid `page` or `pageSize`
+- 500 Internal Server Error: authentication failure, repository errors, or unhandled exceptions
+
+---
+
+### Get Tags
+
+Retrieves one budget-safe page of distinct tags across every stored memory. Tags are normalised
+(trimmed and lower-cased) before de-duplication and sorted in ordinal ascending order, so a client
+can discover the available filter vocabulary without reading memory content.
+
+**Request**
+```
+GET /Memories/tags?page=1&pageSize=50
+Authorization: Bearer <api-key>
+```
+
+Both query parameters are optional and follow the same rules as `GET /Memories`: `page` defaults to
+`1` and must be at least `1`; `pageSize` defaults to `limitsSettings.defaultPageSize` (default `50`)
+and must be between `1` and `limitsSettings.maxPageSize` (default `200`). Non-numeric, zero and
+out-of-range values return `400 Bad Request`.
+
+**Response**
+```json
+{
+  "tags": ["mcp", "preferences", "profile"],
+  "count": 3,
+  "page": 1,
+  "pageSize": 50,
+  "totalCount": 3,
+  "totalPages": 1,
+  "hasMore": false,
+  "nextPage": null
+}
+```
+
+**Response Fields**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| tags | array | Distinct tags in the current page, ordinal ascending |
+| count | integer | Number of tags in the current page |
+| page | integer | Current page number |
+| pageSize | integer | Requested or configured page size |
+| totalCount | integer | Total number of distinct tags |
+| totalPages | integer | Total number of budget-safe pages |
+| hasMore | boolean | Whether a further page exists |
+| nextPage | integer or null | Number of the next page, or `null` on the last page |
+
+The page stops at `limitsSettings.maxSummaryPageCharacters` (default `9,000`) before the record
+count ceiling when necessary. Continue requesting `nextPage` while `hasMore` is `true`. A page
+beyond the last page returns an empty `tags` array with its totals preserved. The response never
+contains memory content.
 
 **Error Responses**
 - 400 Bad Request: invalid `page` or `pageSize`
@@ -216,6 +275,7 @@ required, no identifier may be blank, and the number of distinct identifiers mus
       "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
       "content": "string",
       "summary": "string",
+      "tags": ["string"],
       "source": "string",
       "confidence": 0.95
     }
@@ -270,6 +330,7 @@ Authorization: Bearer <api-key>
   "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
   "content": "string",
   "summary": "string",
+  "tags": ["string"],
   "source": "string",
   "confidence": 0.95
 }
@@ -294,6 +355,7 @@ Authorization: Bearer <api-key>
   "id": "string",
   "content": "string",
   "summary": "string",
+  "tags": ["string"],
   "source": "string",
   "confidence": 0.95
 }
@@ -306,6 +368,7 @@ Authorization: Bearer <api-key>
 | id | string | Yes | Memory identifier to update |
 | content | string | Yes | New content; maximum from `limitsSettings.maxContentLength` (default 20,000) |
 | summary | string | No | Replacement summary; defaults to empty; maximum from `limitsSettings.maxSummaryLength` (default 512) |
+| tags | array | No | Replacement tags; trimmed, lower-cased, de-duplicated and validated against the configured count and length limits |
 | source | string | Yes | New source |
 | confidence | decimal | Yes | New confidence value |
 
@@ -351,7 +414,7 @@ All endpoints use NuciAPI middleware for exception handling. Common error respon
 
 | Status Code | Condition |
 |-------------|-----------|
-| 400 Bad Request | Malformed JSON, content/summary exceeding the configured write-time limit, or an invalid batch identifier list |
+| 400 Bad Request | Malformed JSON, content/summary/tags exceeding the configured write-time limit, or an invalid batch identifier list |
 | 415 Unsupported Media Type | Missing or incorrect Content-Type header |
 | 500 Internal Server Error | Authentication failure, repository errors, or unhandled exceptions |
 
@@ -370,6 +433,7 @@ Authentication failures return 500 (not 401/403) due to NuciAPI middleware behav
 | updatedDateTime | string | ISO 8601 with 7 decimal places | Yes |
 | content | string | Free text | No (empty allowed) |
 | summary | string | Configured character limit | No (empty allowed) |
+| tags | array | Normalized lowercase labels | No (empty allowed) |
 | source | string | Free text | No (empty allowed) |
 | confidence | decimal | 0.0 to 1.0 | No |
 
@@ -389,10 +453,10 @@ No rate limiting is implemented by the application. Deployments should implement
 
 A literal first path segment after `/Memories` is routed to its dedicated action instead of
 `GET /Memories/{id}` because literal segments take precedence over route parameters. The
-`summaries` and `batch` segments are reserved by `GET /Memories/summaries` and `GET /Memories/batch`,
-so neither can be used as a memory identifier. Memory identifiers are GUIDs, so this reservation is
-not restrictive in practice. As further literal collection actions are added, their segments become
-reserved in the same way.
+`summaries`, `batch` and `tags` segments are reserved by `GET /Memories/summaries`,
+`GET /Memories/batch` and `GET /Memories/tags`, so none of them can be used as a memory identifier.
+Memory identifiers are GUIDs, so this reservation is not restrictive in practice. As further literal
+collection actions are added, their segments become reserved in the same way.
 
 ## Pagination and Filtering
 

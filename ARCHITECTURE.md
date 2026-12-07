@@ -140,14 +140,15 @@ Paths:
 - `GptMemoryStore/Api/Responses`
 
 Responsibilities:
-- Accept routes, request bodies, and collection pagination query parameters for memory CRUD operations.
-- Convert domain models into the collection, individual read-response, and batch read-response contracts, including the transport paging metadata.
+- Accept routes, request bodies, and collection pagination query parameters for memory CRUD operations and tag discovery.
+- Convert domain models into the collection, individual read-response, batch read-response and tag-discovery contracts, including the transport paging metadata.
 
 Boundary rules:
 - Controllers invoke `IMemoryService`; persistence is not accessed directly.
 - API-key authorisation is supplied to every controller action through the NuciAPI controller base.
 - Collection reads bind `page` and `pageSize` from the query string, normalise omitted values from `MemoryLimits`, and reject values outside the configured range with HTTP 400.
 - Batch reads flatten repeated and comma-separated `ids` query values, reject empty, blank or over-limit identifier lists with HTTP 400, and return the records with `count`, `missingIds` and `omittedIds`.
+- Tag discovery binds the shared pagination query contract, rejects invalid page values with HTTP 400, and returns distinct tags with `count`, page metadata and continuation fields.
 
 ### Application Service
 
@@ -158,8 +159,8 @@ Paths:
 Responsibilities:
 - Own CRUD orchestration, domain model representation, data-object mapping, and structured operation logging.
 - Preserve the existing record's creation timestamp during revision.
-- Return budget-aware pages for both full records and summary-only projections; summary pages charge
-  the `maxSummaryPageCharacters` budget and never expose record content.
+- Return budget-aware pages for full records, summary-only projections and distinct tag discovery;
+  summary and tag pages charge the `maxSummaryPageCharacters` budget and never expose record content.
 - Retrieve multiple records by identifier in request order, separating unknown identifiers from
   records omitted by the response budget.
 
@@ -174,14 +175,14 @@ Paths:
 - `GptMemoryStore/Configuration/McpSettings.cs`
 
 Responsibilities:
-- Expose six structured tools over stateless Streamable HTTP at `/mcp`.
+- Expose eight structured tools over stateless Streamable HTTP at `/mcp`.
 - Validate OAuth bearer tokens and the configured scope, and publish protected-resource metadata.
 
 Boundary rules:
 - The endpoint is mapped only when `McpSettings:IsEnabled` is true.
 - MCP uses the external OAuth authority; the application does not issue tokens or accept the REST API key.
 - Tools depend on `IMemoryService`, not repositories.
-- Read tools, including the summary-only `memory_get_summaries`, return budget-aware pages and never expose fields beyond their documented contract.
+- Read tools, including the summary-only `memory_get_summaries` and the tag-only `memory_get_tags`, return budget-aware pages and never expose fields beyond their documented contract.
 
 ### Persistence and Configuration
 
@@ -227,7 +228,7 @@ flowchart LR
 
 | Interface or Integration | Direction | Contract | Owner | Failure Semantics |
 |--------------------------|-----------|----------|-------|-------------------|
-| Memory REST API | Inbound | `POST`, `GET`, `PUT`, and `DELETE` routes beneath `/Memories`; shared API key | `MemoriesController` | NuciAPI request processing handles the controller boundary; service exceptions propagate to exception-handling middleware |
+| Memory REST API | Inbound | `POST`, `GET`, `PUT`, and `DELETE` routes beneath `/Memories`, including budget-paginated tag discovery; shared API key | `MemoriesController` | NuciAPI request processing handles the controller boundary; service exceptions propagate to exception-handling middleware |
 | MCP Streamable HTTP | Inbound | Stateless JSON-RPC at `/mcp`; OAuth bearer token and required scope | `MemoryTools` and MCP SDK | Missing/invalid tokens receive 401; insufficient scope receives 403; tool/service failures become protocol errors |
 | OAuth authority | Outbound | OpenID Connect discovery and signing keys | `McpAuthenticationExtensions` | Startup/token validation fails when required HTTPS provider configuration is invalid or unavailable |
 | `IFileRepository<GptMemoryDataObject>` | Outbound | NuciDAL repository operations: add, get, get all, update, remove, save changes | `MemoryService` | Repository exceptions are logged and rethrown by the service |
@@ -355,7 +356,7 @@ GPT Memory Store runs as one self-hosted ASP.NET Core process. It requires a rea
 
 | Contract | Owner | Invariant | Verification | Change Policy |
 |----------|-------|-----------|--------------|---------------|
-| Memory HTTP routes | `MemoriesController` | CRUD operations remain exposed under `/Memories`; `GET /Memories` returns a budget-safe page with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`, ordered by revision time then creation time; `GET /Memories/batch` returns the requested records with `count`, `missingIds` and `omittedIds` | API-response unit tests cover response shape and paging metadata; service pagination tests cover page budgets; integration tests cover query binding, validation, batch retrieval and cross-page ordering | Treat route and response changes as public API changes |
+| Memory HTTP routes | `MemoriesController` | CRUD operations remain exposed under `/Memories`; `GET /Memories` returns a budget-safe page with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`, ordered by revision time then creation time; `GET /Memories/batch` returns the requested records with `count`, `missingIds` and `omittedIds`; `GET /Memories/tags` returns budget-paginated distinct tags | API-response unit tests cover response shape and paging metadata; service pagination tests cover page budgets; integration tests cover query binding, validation, batch retrieval, tag discovery and cross-page ordering | Treat route and response changes as public API changes |
 | Persisted timestamp format | Service mapping | Timestamps use `yyyy-MM-ddTHH:mm:ss.fffffffK`; the updated timestamp may be null | `MemoryServiceTests` verifies domain mapping of timestamps | Preserve readability of existing JSON records or provide an explicit data migration |
 | Revision semantics | `MemoryService` | Revision retains the existing creation timestamp and stores the supplied revision timestamp | `MemoryServiceTests` verifies creation-time preservation | Maintain this invariant for any alternative repository or service implementation |
 | Shared API-key authorisation | `MemoriesController` | Every action passes the configured API-key authorisation to NuciAPI | Manual authenticated and unauthenticated endpoint verification | Treat a change in credential shape or scope as an API security change |
@@ -376,7 +377,7 @@ The GitHub Actions workflow performs `dotnet restore`, `dotnet build --no-restor
 
 - **Single local store:** All records reside in one configured JSON file; durability, backup, and deployment replacement procedures are external operational responsibilities.
 - **Shared-secret authorisation:** One API key controls every memory operation; no roles, tenants, or scoped permissions are implemented.
-- **Budgeted collection reads:** The collection route returns one budget-safe page (`maxFullMemoryPageCharacters`, `defaultPageSize`, `maxPageSize`) with paging metadata and provides no filtering parameters. The batch route is unpaginated but bounded by `maxBatchIdentifiers` and `maxResponseCharacters`, returning existing records withheld by the budget in `omittedIds`.
+- **Budgeted collection reads:** The collection route returns one budget-safe page (`maxFullMemoryPageCharacters`, `defaultPageSize`, `maxPageSize`) with paging metadata and provides no filtering parameters. The tags route returns distinct tags in pages bounded by `maxSummaryPageCharacters`. The batch route is unpaginated but bounded by `maxBatchIdentifiers` and `maxResponseCharacters`, returning existing records withheld by the budget in `omittedIds`.
 - **No configured retention:** Memory records remain until deletion, and logger retention is external to the application.
 - **Singleton file infrastructure:** Shared services rely on the repository implementation for concurrent file access semantics; the application adds no coordination.
 - **Immutable startup settings:** Settings are bound into singleton instances during startup, so configuration changes require a process restart.

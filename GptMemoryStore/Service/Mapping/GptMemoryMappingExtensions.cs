@@ -18,6 +18,12 @@ namespace GptMemoryStore.Service.Mapping
                 summary = string.Empty;
             }
 
+            IEnumerable<string> tags = dataObject.Tags;
+            if (tags is null)
+            {
+                tags = [];
+            }
+
             return new()
             {
                 Id = dataObject.Id,
@@ -25,6 +31,7 @@ namespace GptMemoryStore.Service.Mapping
                 UpdatedDateTime = ParseNullableTimestamp(dataObject.UpdatedTimestamp),
                 Content = dataObject.Content,
                 Summary = summary,
+                Tags = tags.ToList(),
                 Source = dataObject.Source,
                 Confidence = dataObject.Confidence
             };
@@ -38,6 +45,12 @@ namespace GptMemoryStore.Service.Mapping
                 summary = string.Empty;
             }
 
+            IEnumerable<string> tags = domainModel.Tags;
+            if (tags is null)
+            {
+                tags = [];
+            }
+
             return new()
             {
                 Id = domainModel.Id,
@@ -45,6 +58,7 @@ namespace GptMemoryStore.Service.Mapping
                 UpdatedTimestamp = domainModel.UpdatedDateTime?.ToString(DateTimeFormat),
                 Content = domainModel.Content,
                 Summary = summary,
+                Tags = tags.ToList(),
                 Source = domainModel.Source,
                 Confidence = domainModel.Confidence
             };

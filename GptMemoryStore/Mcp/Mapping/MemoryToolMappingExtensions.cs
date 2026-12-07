@@ -14,6 +14,7 @@ namespace GptMemoryStore.Mcp.Mapping
             UpdatedDateTime = memory.UpdatedDateTime,
             Content = memory.Content,
             Summary = memory.Summary,
+            Tags = memory.Tags,
             Source = memory.Source,
             Confidence = memory.Confidence
         };
@@ -32,6 +33,23 @@ namespace GptMemoryStore.Mcp.Mapping
                 TotalPages = pagedMemories.TotalPages,
                 HasMore = pagedMemories.HasMore,
                 NextPage = pagedMemories.NextPage
+            };
+        }
+
+        internal static MemoryTagsToolResult ToDataObject(this PagedResult<string> pagedTags)
+        {
+            string[] tags = [.. pagedTags.Items];
+
+            return new()
+            {
+                Tags = tags,
+                Count = tags.Length,
+                Page = pagedTags.Page,
+                PageSize = pagedTags.PageSize,
+                TotalCount = pagedTags.TotalCount,
+                TotalPages = pagedTags.TotalPages,
+                HasMore = pagedTags.HasMore,
+                NextPage = pagedTags.NextPage
             };
         }
     }

@@ -13,8 +13,43 @@ namespace GptMemoryStore.IntegrationTests
         protected override IEnumerable<KeyValuePair<string, string>> SettingsOverrides =>
         [
             new("LimitsSettings:MaxContentLength", "50"),
-            new("LimitsSettings:MaxSummaryLength", "20")
+            new("LimitsSettings:MaxSummaryLength", "20"),
+            new("LimitsSettings:MaxTagLength", "8"),
+            new("LimitsSettings:MaxTagsPerMemory", "2")
         ];
+
+        [Test]
+        public async Task GivenCustomTagLimitsInConfiguration_WhenCreatingWithinThem_ThenSuccessIsReturned()
+        {
+            using HttpResponseMessage response = await CreateMemoryWithTagsAsync(
+                "Content",
+                "source",
+                0.9m,
+                ["tag-one", "tag-two"]);
+
+            await AssertResponseAsync(response, HttpStatusCode.OK);
+        }
+
+        [Test]
+        public async Task GivenCustomTagLimitsInConfiguration_WhenCreatingAboveThem_ThenBadRequestIsReturned()
+        {
+            using HttpResponseMessage tooManyTagsResponse = await CreateMemoryWithTagsAsync(
+                "Content",
+                "source",
+                0.9m,
+                ["tag-one", "tag-two", "tag-three"]);
+            using HttpResponseMessage overlongTagResponse = await CreateMemoryWithTagsAsync(
+                "Content",
+                "source",
+                0.9m,
+                ["toolongtag"]);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(tooManyTagsResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(overlongTagResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            }
+        }
 
         [Test]
         public async Task GivenCustomSummaryAndContentLimitsInConfiguration_WhenCreatingBelowThem_ThenSuccessIsReturned()

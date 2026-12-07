@@ -54,7 +54,7 @@ GPT Memory Store is an ASP.NET Core REST API that persists shared memories for G
 - Retrieve memories ordered by their latest revision or creation time.
 - Retrieve budget-safe summary pages without returning memory content.
 - Retrieve multiple memories by identifier in a single request, reporting unknown identifiers separately from records withheld by the response budget.
-- Store an optional summary alongside each memory and expose it through both the REST API and the MCP tools.
+- Store an optional summary and normalized tags alongside each memory and expose them through both the REST API and the MCP tools.
 - Protect every memory endpoint with a shared API key.
 - Expose an optional OAuth-protected MCP endpoint for ChatGPT and other MCP clients.
 - Record structured lifecycle events for memory operations.
@@ -85,24 +85,25 @@ The API exposes the subsequent operations:
 
 | Method | Route | Request | Result |
 |--------|-------|---------|--------|
-| `POST` | `/Memories` | JSON body containing `content`, optional `summary`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp |
+| `POST` | `/Memories` | JSON body containing `content`, optional `summary` and `tags`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp; tags are trimmed, lower-cased and de-duplicated |
 | `GET` | `/Memories` | Optional `page` (default `1`) and `pageSize` (default `limitsSettings.defaultPageSize`, `50`) query parameters; `pageSize` must not exceed `limitsSettings.maxPageSize` (`200`) | Returns a page bounded by the character budget (`limitsSettings.maxFullMemoryPageCharacters`, default `21000`) with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; records are ordered by revision time, then creation time; invalid pagination returns `400 Bad Request` |
-| `GET` | `/Memories/summaries` | Optional `page` and `pageSize` query parameters using the collection defaults and limits | Returns a page bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`) containing only `id`, timestamps and `summary`; follow `nextPage` while `hasMore` is true |
+| `GET` | `/Memories/summaries` | Optional `page` and `pageSize` query parameters using the collection defaults and limits | Returns a page bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`) containing only `id`, timestamps, `summary` and `tags`; follow `nextPage` while `hasMore` is true |
 | `GET` | `/Memories/batch` | One or more `ids` query parameters, repeated or comma-separated | Returns the requested full memories in request order with `count`, `missingIds` and `omittedIds`; unknown identifiers are reported separately from records withheld by the response budget |
-| `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `summary`, `source`, and `confidence` |
-| `PUT` | `/Memories` | JSON body containing `id`, `content`, optional `summary`, `source`, and `confidence` | Preserves the creation timestamp and assigns the current revision time |
+| `GET` | `/Memories/tags` | Optional `page` and `pageSize` query parameters using the collection defaults and limits | Returns a budget-safe page of distinct normalised tags in ordinal order; follow `nextPage` while `hasMore` is true |
+| `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `summary`, `tags`, `source`, and `confidence` |
+| `PUT` | `/Memories` | JSON body containing `id`, `content`, optional `summary` and `tags`, `source`, and `confidence` | Preserves the creation timestamp and replaces the complete normalized tag set |
 | `DELETE` | `/Memories/{id}` | Memory identifier in the route | Deletes the corresponding record |
 
 Write operations return the standard NuciAPI success response. The `POST` request model accepts an `id` property, but the controller intentionally ignores it and generates a new identifier.
 
-The optional MCP tools expose the same summaries: `memory_add` and `memory_update` accept an optional `summary`, and every returned record includes it. `memory_get_all` accepts optional `page` and `pageSize` arguments and returns one budget-safe page with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; clients must keep requesting `nextPage` while `hasMore` is `true` to read the complete collection. `memory_get_summaries` returns a budget-safe page of summaries without content and shares the same pagination and limits. `memory_get_many` retrieves several full records by identifier, accepting repeated or comma-separated `ids` and reporting unknown identifiers in `missingIds` and budget-withheld records in `omittedIds`. See the [MCP Interface Reference](docs/mcp.md).
+The optional MCP tools expose the same summaries and tags: `memory_add` and `memory_update` accept an optional `summary` and optional `tags`, and every returned record includes both. `memory_get_all` accepts optional `page` and `pageSize` arguments and returns one budget-safe page with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; clients must keep requesting `nextPage` while `hasMore` is `true` to read the complete collection. `memory_get_summaries` returns a budget-safe page of summaries without content and shares the same pagination and limits. `memory_get_tags` returns a budget-safe page of distinct normalised tags in ordinal order, sharing the same pagination and limits. `memory_get_many` retrieves several full records by identifier, accepting repeated or comma-separated `ids` and reporting unknown identifiers in `missingIds` and budget-withheld records in `omittedIds`. See the [MCP Interface Reference](docs/mcp.md).
 
 ## ⚠️ Known Limitations
 
 - Records reside in one local JSON file; deployments require durable, writable storage for persistence across application replacements.
 - `POST /Memories` does not return the generated memory identifier. Retrieve the collection after creation to obtain it.
 - Size, page, batch and search ceilings are configurable through `limitsSettings` and validated at startup; invalid values prevent the application from starting.
-- The collection endpoint and the `memory_get_all` MCP tool page by a configurable character budget (`maxFullMemoryPageCharacters`/`maxResponseCharacters`) and record count (`defaultPageSize`/`maxPageSize`); follow `nextPage` while `hasMore` is `true`, because a single request never returns the whole store when it exceeds the budget. The summaries endpoint provides a budget-safe metadata-only alternative; filtering parameters are not implemented.
+- The collection endpoint, tags endpoint and `memory_get_all` MCP tool page by configurable character budgets (`maxFullMemoryPageCharacters`/`maxSummaryPageCharacters`/`maxResponseCharacters`) and record count (`defaultPageSize`/`maxPageSize`); follow `nextPage` while `hasMore` is `true`, because a single request never returns the whole store when it exceeds the budget. The summaries and tags endpoints provide budget-safe metadata-only alternatives; filtering parameters are not implemented.
 
 ## 📦 Installation
 
@@ -188,11 +189,11 @@ See [PRIVACY.md](PRIVACY.md) for a complete description of data handling, storag
 
 | Data | Purpose | Storage | Retention | Optional |
 |------|---------|---------|-----------|----------|
-| Memory identifiers, timestamps, content, summaries, source, and confidence | Persistent memory operations | Configured JSON memory store | Until deleted through the API or from storage | No |
+| Memory identifiers, timestamps, content, summaries, tags, source, and confidence | Persistent memory operations | Configured JSON memory store | Until deleted through the API or from storage | No |
 | Operation status and context | Diagnostics and operational records | Configured log file when file output is active | No retention policy is configured by this project | File output is optional |
 | OAuth token claims used for MCP authentication | Authorise MCP requests; tokens are validated by the application and not persisted by it | Process memory only | Request lifetime | Required only when MCP is enabled |
 
-Structured log context can include memory identifiers, content, source, confidence, and collection counts. Memory summaries are never written to logs; create and update operations record only their lengths. Do not store sensitive personal data unless the deployment protects both the memory store and logs appropriately.- The configured OAuth authority receives authentication requests according to its own policy. GPT Memory Store validates tokens as a resource server and does not issue tokens or persist token claims.
+Structured log context can include memory identifiers, content, source, confidence, and collection counts. Memory summaries and tag values are never written to logs; create and update operations record only their lengths and tag counts. Do not store sensitive personal data unless the deployment protects both the memory store and logs appropriately.- The configured OAuth authority receives authentication requests according to its own policy. GPT Memory Store validates tokens as a resource server and does not issue tokens or persist token claims.
 ### Data Locations
 
 | Platform or Scope | Location | Contents |

@@ -12,7 +12,8 @@ namespace GptMemoryStore.Mcp.Mapping
             Id = summary.Id,
             CreatedDateTime = summary.CreatedDateTime,
             UpdatedDateTime = summary.UpdatedDateTime,
-            Summary = summary.Summary
+            Summary = summary.Summary,
+            Tags = summary.Tags
         };
 
         internal static MemorySummaryCollectionToolResult ToDataObject(

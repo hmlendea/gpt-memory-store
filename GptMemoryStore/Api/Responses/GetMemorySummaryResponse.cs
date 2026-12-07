@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 using NuciAPI.Responses;
@@ -22,5 +23,8 @@ namespace GptMemoryStore.Api.Responses
 
         [HmacOrder(4)]
         public string Summary { get; set; } = summary.Summary;
+
+        [HmacOrder(5)]
+        public IEnumerable<string> Tags { get; set; } = summary.Tags;
     }
 }
