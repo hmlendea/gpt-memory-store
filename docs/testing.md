@@ -32,7 +32,7 @@ GptMemoryStore.UnitTests/
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
-│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary and tag validation, pagination, summary and tag retrieval, serialisation contract
+│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary and tag validation, pagination, summary, tag and tag-filtered retrieval, serialisation contract
 └── Service/
     ├── MemoryPaginationTests.cs       # Service page budgets and metadata
     ├── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation and operation logging
@@ -183,6 +183,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Read tools** | Empty collection page and zero totals, service page order and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
 | **Summary tool** | Default and explicit pagination, per-field summary mapping, legacy empty summary, first budget-safe page with `hasMore`/`nextPage`, concatenated pages within the response budget, serialisation contract with no `content`/`source`/`confidence`, page and page-size validation before the service call, retrieval failure identity |
 | **Tag tool** | Distinct sorted tag discovery with metadata, first budget-safe page with `hasMore`/`nextPage`, camel-case tags contract (`tags`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`), page and page-size validation before the service call |
+| **Tag-filtered tools** | Full records by exact tag with every field, empty page for an unknown tag, malformed-tag rejection before the service call, mixed-case and surrounding-whitespace normalisation, exact-token matching without substring false positives, omitted pagination defaults, explicit pagination metadata, page and custom page-size rejection, summaries by tag with `tags` and without `content`/`source`/`confidence`, empty summary page, and both camel-case collection contracts |
 | **Paging** | Omitted pagination maps the first budget-safe page and metadata, `hasMore`/`nextPage` on continuation pages, last page has `nextPage = null`, default and custom maximum page size rejected before the service call, a seeded 49-record collection serialises within the response budget, concatenated pages return every record exactly once |
 | **Batch tool** | Request-order results, comma-separated splitting and trimming, duplicate collapsing, missing identifiers alongside found records, empty/blank and over-limit identifier validation before the service call, response-budget omissions, camel-case batch contract (`memories`, `count`, `missingIds`, `omittedIds`) |
 | **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, tag normalisation and replacement, omitted tags, default and custom tag count/length validation, confidence and identifier validation |
@@ -225,7 +226,7 @@ GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
-├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, tags, batch retrieval and structured content
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, tags, tag-filtered retrieval, batch retrieval and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
@@ -528,6 +529,17 @@ public void TearDown()
 | `GivenManyTags_WhenCallingGetTags_ThenTheFirstBudgetSafePageIsReturnedWithHasMoreAndNextPage` | Tag pages obey the character budget and expose continuation metadata |
 | `GivenEveryTagPage_WhenCallingGetTags_ThenEveryTagAppearsOnceAndTheResponseStaysWithinTheBudget` | Following `nextPage` returns every tag exactly once within the response budget |
 | `GivenPageSizeAboveConfiguredMaximum_WhenCallingGetTags_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingTagRetrievalSchemas_ThenTagIsRequiredAndPaginationIsOptional` | `memory_get_by_tag` and `memory_get_summaries_by_tag` expose a required `tag` and optional nullable `page`/`pageSize` |
+| `GivenTaggedMemory_WhenCallingGetByTag_ThenFullMemoryIsReturned` | Exact-tag retrieval returns the complete record with pagination metadata |
+| `GivenUnknownTag_WhenCallingGetByTag_ThenAnEmptyPageIsReturned` | An unknown tag returns an empty page with zero totals and no error |
+| `GivenMalformedTag_WhenCallingGetByTag_ThenTheToolFails` | Malformed tags produce a tool error without reaching the service |
+| `GivenMixedCaseTag_WhenCallingGetByTag_ThenMatchingIsCaseInsensitive` | Tags are trimmed and lower-cased before matching |
+| `GivenSubstringTag_WhenCallingGetByTag_ThenNoFalsePositiveIsReturned` | `work` does not match `workshop` |
+| `GivenOmittedPagination_WhenCallingGetByTag_ThenDefaultsAreUsed` | Omitted pagination uses the configured defaults |
+| `GivenManyTaggedMemories_WhenCallingGetByTag_ThenThePageStaysWithinTheResponseBudget` | Tag-filtered pages stay within the response character budget |
+| `GivenTaggedMemories_WhenCallingGetSummariesByTag_ThenSummariesExposeTagsAndNoContent` | Summaries by tag expose `tags` and never `content`, `source` or `confidence` |
+| `GivenUnknownTag_WhenCallingGetSummariesByTag_ThenAnEmptyPageIsReturned` | An unknown tag returns an empty summary page with zero totals |
+| `GivenTheSameTag_WhenCallingMcpAndRest_ThenEquivalentRecordsAreReturned` | MCP and REST tag-filtered results are equivalent for the same input |
 | `GivenAnAuthenticatedProtocolClient_WhenInspectingGetManySchema_ThenIdsIsARequiredArray` | `memory_get_many` exposes a required `ids` array in its schema |
 | `GivenAnAuthenticatedProtocolClient_WhenInspectingGetManyAnnotations_ThenItIsReadOnlyAndIdempotent` | `memory_get_many` is read-only and idempotent |
 | `GivenKnownIds_WhenCallingGetMany_ThenMemoriesAreReturnedInRequestOrder` | Requested records are returned in request order with count and identifier collections |

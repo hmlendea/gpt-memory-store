@@ -58,6 +58,8 @@ All tools return structured content. Read tools are idempotent; update and delet
 | `memory_get` | Read | Yes | `id` | Single memory record |
 | `memory_get_many` | Read | Yes | `ids` | Several full records by identifier, in request order, with `count`, `missingIds` and `omittedIds` |
 | `memory_get_summaries` | Read | Yes | optional `page`, optional `pageSize` | One budget-safe page of summaries without content, ordered by updated then created timestamp descending, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
+| `memory_get_by_tag` | Read | Yes | `tag`, optional `page`, optional `pageSize` | One budget-safe page of complete memories carrying the exact tag, ordered by updated then created timestamp descending, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
+| `memory_get_summaries_by_tag` | Read | Yes | `tag`, optional `page`, optional `pageSize` | One budget-safe page of summaries carrying the exact tag, without content, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
 | `memory_get_tags` | Read | Yes | optional `page`, optional `pageSize` | One budget-safe page of distinct normalised tags in ordinal order, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
 | `memory_add` | Write | No | `content`, `source`, `confidence`, optional `summary`, optional `tags` | Created record including generated `id` |
 | `memory_update` | Write | Yes | `id`, `content`, `source`, `confidence`, optional `summary`, optional `tags` | Updated record; creation timestamp preserved |
@@ -70,6 +72,8 @@ All tools return structured content. Read tools are idempotent; update and delet
 `memory_get_summaries` returns only the identifier, both timestamps, the summary and the tags; content, source and confidence are never returned. It shares the pagination defaults and limits of `memory_get_all`, but its page is bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete summary collection.
 
 `memory_get_tags` returns one budget-safe page of the distinct tags in use across every stored memory, ordered ordinally ascending, with each tag normalised (trimmed and lower-cased) and returned once. It shares the pagination defaults and limits of the other read tools, but its page is bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete tag collection. Use it to discover available tags before retrieving memories by tag.
+
+`memory_get_by_tag` and `memory_get_summaries_by_tag` return one budget-safe page of the records carrying an exact tag. The `tag` argument is required and is normalised (trimmed and lower-cased) before matching, and matching is by exact token rather than by substring, so `work` never matches `workshop`. They share the pagination defaults and limits of the other read tools; `memory_get_by_tag` is bounded by `limitsSettings.maxFullMemoryPageCharacters` (default `21000`), while `memory_get_summaries_by_tag` is bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`). Continue requesting `nextPage` while `hasMore` is `true` to read every matching record. An unknown tag returns an empty page rather than an error, and a malformed tag produces a protocol error.
 
 `memory_get_many` retrieves several full records by identifier in one response. The `ids` argument is required and may contain repeated, comma-separated, or mixed values; each value is trimmed and split on commas, and duplicates are removed case-insensitively while first-request order is preserved. The number of distinct identifiers must not exceed `limitsSettings.maxBatchIdentifiers` (default `100`). The response is bounded by `limitsSettings.maxResponseCharacters` (default `24000`): records that do not fit are returned in `omittedIds`, and identifiers that do not exist are returned in `missingIds`. Prefer this tool over `memory_get_all` when several identifiers are already known.
 
@@ -193,6 +197,7 @@ As with the collection result, `count` reports the summaries in this response an
 - `confidence` must be between `0` and `1`.
 - `id` must be non-blank where required.
 - `content` and `summary` must not exceed the configured limits; tags must satisfy the configured count and length limits and the URL-safe tag format. The tools reject over-limit values before any service call.
+- `tag` on `memory_get_by_tag` and `memory_get_summaries_by_tag` must be non-blank, must not exceed `maxTagLength` (`64` by default) and must match `^[a-z0-9][a-z0-9._-]*$` after trimming and lower-casing.
 - `ids` on `memory_get_many` must contain at least one non-blank identifier and must not exceed the configured identifier limit after de-duplication.
 - All limits come from the `limitsSettings` configuration section, are validated at startup, and require a restart to change. The defaults are `maxContentLength` = `20000`, `maxSummaryLength` = `512`, `maxTagsPerMemory` = `20`, `maxTagLength` = `64` and `maxBatchIdentifiers` = `100`.
 - Validation errors surface as protocol errors and never trigger service calls.
@@ -228,7 +233,9 @@ enforces none of these rules in code. The expected workflow is:
 - Add a memory for stable information expected to improve assistance for at least two months,
   prior to checking existing memories for duplicates or a related record to revise. Assign tags when
   they aid later retrieval.
-- Call `memory_get_tags` to discover the normalised tags in use before retrieving memories by tag.
+- Call `memory_get_tags` to discover the normalised tags in use before retrieving memories by tag,
+  then call `memory_get_by_tag` for complete records or `memory_get_summaries_by_tag` for metadata
+  only, following `nextPage` while `hasMore` is `true`.
 - Revise a memory when the user corrects a stored fact or when consolidating an existing memory
   prevents duplication, preserving accurate details, source, and confidence.
 - Delete only on an explicit deletion request or a clear statement of invalidity, preferring a
