@@ -240,7 +240,7 @@ GptMemoryStore.IntegrationTests/
 ├── MemoriesSummariesIntegrationTests.cs    # Summary endpoint shape, routing and validation
 ├── MemoriesSummariesBudgetIntegrationTests.cs # Summary page budget and response size
 ├── MemoriesSummariesOrderingIntegrationTests.cs # Summary ordering across pages
-├── MemoriesTagIntegrationTests.cs          # Tag endpoint discovery, paging and budget
+├── MemoriesTagIntegrationTests.cs          # Tag discovery, tag-filtered retrieval, paging and budget
 ├── MemoriesLegacyTagIntegrationTests.cs    # Legacy tag normalisation
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
@@ -397,6 +397,24 @@ public void TearDown()
 | `GivenInvalidPagination_WhenGettingTags_ThenBadRequestIsReturned` | Invalid page values are rejected |
 | `GivenNoAuthorisationHeader_WhenGettingTags_ThenServerErrorIsReturned` | Tag retrieval keeps API-key authorisation |
 | `GivenTagsResponse_WhenSerialising_ThenItStaysWithinTheResponseBudget` | Every serialised tag page stays within the response budget |
+
+#### Tag-filtered retrieval (GET /Memories/by-tag/{tag}, GET /Memories/summaries/by-tag/{tag})
+
+| Test | Description |
+|------|-------------|
+| `GivenTaggedMemory_WhenGettingByTag_ThenFullMemoryIsReturned` | Exact tag returns a complete memory page |
+| `GivenUnknownTag_WhenGettingByTag_ThenEmptyPageWithStatusOkIsReturned` | Unknown tag returns 200 with zero totals |
+| `GivenMalformedTag_WhenGettingByTag_ThenBadRequestIsReturned` | Invalid route tags return 400 |
+| `GivenInvalidPagination_WhenGettingByTag_ThenBadRequestIsReturned` | Invalid pagination returns 400 on both filtered endpoints |
+| `GivenUrlEncodedTag_WhenGettingByTag_ThenMatchingSucceeds` | Encoded punctuation in a tag is decoded and matched |
+| `GivenManyTaggedMemories_WhenGettingByTagWithPagination_ThenMetadataIncludingHasMoreAndNextPageIsCorrect` | Filtered full-memory pages preserve metadata and continuation |
+| `GivenLastTagPage_WhenGettingByTag_ThenContinuationEnds` | Final filtered page ends continuation |
+| `GivenTaggedMemories_WhenGettingByTag_ThenTheSerialisedResponseStaysWithinTheBudget` | Every filtered full-memory page stays within the response budget |
+| `GivenTaggedMemories_WhenGettingSummariesByTag_ThenNoContentFieldIsPresent` | Filtered summaries expose tags but no full-memory fields |
+| `GivenNoMatches_WhenGettingSummariesByTag_ThenEmptyPageWithStatusOkIsReturned` | No summary matches return 200 with zero totals |
+| `GivenTagRouteSegment_WhenRequesting_ThenLiteralRouteWinsOverByIdRoute` | Literal filtered routes are selected instead of the ID action |
+| `GivenNoAuthorisationHeader_WhenGettingByTag_ThenServerErrorIsReturned` | Both filtered endpoints preserve API-key authorisation |
+| `GivenSubstringTag_WhenGettingByTag_ThenNoFalsePositiveIsReturned` | Exact token matching excludes substring tags |
 
 #### Summary retrieval (GET /Memories/summaries)
 

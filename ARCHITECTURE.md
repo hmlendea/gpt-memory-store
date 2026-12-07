@@ -140,7 +140,7 @@ Paths:
 - `GptMemoryStore/Api/Responses`
 
 Responsibilities:
-- Accept routes, request bodies, and collection pagination query parameters for memory CRUD operations and tag discovery.
+- Accept routes, request bodies, and collection pagination query parameters for memory CRUD operations, tag discovery and tag-filtered retrieval.
 - Convert domain models into the collection, individual read-response, batch read-response and tag-discovery contracts, including the transport paging metadata.
 
 Boundary rules:
@@ -149,6 +149,7 @@ Boundary rules:
 - Collection reads bind `page` and `pageSize` from the query string, normalise omitted values from `MemoryLimits`, and reject values outside the configured range with HTTP 400.
 - Batch reads flatten repeated and comma-separated `ids` query values, reject empty, blank or over-limit identifier lists with HTTP 400, and return the records with `count`, `missingIds` and `omittedIds`.
 - Tag discovery binds the shared pagination query contract, rejects invalid page values with HTTP 400, and returns distinct tags with `count`, page metadata and continuation fields.
+- Tag-filtered reads bind the tag from the route and the pagination query contract, reject malformed tags with HTTP 400, and reuse the full-memory and summary collection responses without introducing new response types.
 
 ### Application Service
 

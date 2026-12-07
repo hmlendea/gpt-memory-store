@@ -90,6 +90,8 @@ The API exposes the subsequent operations:
 | `GET` | `/Memories/summaries` | Optional `page` and `pageSize` query parameters using the collection defaults and limits | Returns a page bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`) containing only `id`, timestamps, `summary` and `tags`; follow `nextPage` while `hasMore` is true |
 | `GET` | `/Memories/batch` | One or more `ids` query parameters, repeated or comma-separated | Returns the requested full memories in request order with `count`, `missingIds` and `omittedIds`; unknown identifiers are reported separately from records withheld by the response budget |
 | `GET` | `/Memories/tags` | Optional `page` and `pageSize` query parameters using the collection defaults and limits | Returns a budget-safe page of distinct normalised tags in ordinal order; follow `nextPage` while `hasMore` is true |
+| `GET` | `/Memories/by-tag/{tag}` | Tag route segment plus optional `page` and `pageSize` query parameters | Returns a budget-safe page of full memories carrying the exact tag; matching is trimmed, lower-cased and case-insensitive, never substring-based |
+| `GET` | `/Memories/summaries/by-tag/{tag}` | Tag route segment plus optional `page` and `pageSize` query parameters | Returns a budget-safe page of summaries carrying the exact tag, without `content`, `source` or `confidence` |
 | `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `summary`, `tags`, `source`, and `confidence` |
 | `PUT` | `/Memories` | JSON body containing `id`, `content`, optional `summary` and `tags`, `source`, and `confidence` | Preserves the creation timestamp and replaces the complete normalized tag set |
 | `DELETE` | `/Memories/{id}` | Memory identifier in the route | Deletes the corresponding record |
@@ -103,7 +105,7 @@ The optional MCP tools expose the same summaries and tags: `memory_add` and `mem
 - Records reside in one local JSON file; deployments require durable, writable storage for persistence across application replacements.
 - `POST /Memories` does not return the generated memory identifier. Retrieve the collection after creation to obtain it.
 - Size, page, batch and search ceilings are configurable through `limitsSettings` and validated at startup; invalid values prevent the application from starting.
-- The collection endpoint, tags endpoint and `memory_get_all` MCP tool page by configurable character budgets (`maxFullMemoryPageCharacters`/`maxSummaryPageCharacters`/`maxResponseCharacters`) and record count (`defaultPageSize`/`maxPageSize`); follow `nextPage` while `hasMore` is `true`, because a single request never returns the whole store when it exceeds the budget. The summaries and tags endpoints provide budget-safe metadata-only alternatives; filtering parameters are not implemented.
+- The collection endpoint, tags endpoint and `memory_get_all` MCP tool page by configurable character budgets (`maxFullMemoryPageCharacters`/`maxSummaryPageCharacters`/`maxResponseCharacters`) and record count (`defaultPageSize`/`maxPageSize`); follow `nextPage` while `hasMore` is `true`, because a single request never returns the whole store when it exceeds the budget. The summaries and tags endpoints provide budget-safe metadata-only alternatives. The `by-tag` endpoints filter by exact tag tokens; regex search is not implemented.
 
 ## 📦 Installation
 
