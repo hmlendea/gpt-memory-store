@@ -18,10 +18,13 @@ This document describes the testing strategy, structure, and conventions for GPT
 ```
 GptMemoryStore.UnitTests/
 ├── Api/
-│   ├── Requests/CreateMemoryRequestTests.cs # Dynamic request length validation guard
+│   ├── Requests/
+│   │   ├── CreateMemoryRequestTests.cs  # Dynamic request length validation guard
+│   │   └── GetMemoriesBatchRequestTests.cs # Batch identifier splitting, trimming and validation
 │   └── Responses/
 │       ├── GetMemoryResponseTests.cs      # Single memory response DTO
 │       ├── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
+│       ├── GetMemoriesBatchResponseTests.cs # Batch response DTO (count, missingIds, omittedIds)
 │       └── GetMemorySummariesResponseTests.cs # Summary collection response DTO
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
@@ -80,6 +83,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Create** | Repository Add called with correct data, Summary defaults to empty, SaveChanges called, CreatedTimestamp set, configurable content/summary length validation before repository access, exception rethrow on Add, exception rethrow on SaveChanges |
 | **Get(id)** | Id mapped, Content mapped, Summary mapped and legacy-null normalisation, Source mapped, Confidence mapped, CreatedDateTime mapped, UpdatedDateTime null handling, UpdatedDateTime mapped, exception rethrow |
+| **Get(ids)** | Request-order results, duplicate and case-insensitive de-duplication, missing IDs, blank and empty validation, configured identifier limit, response-budget omissions, failure logging and bounded count logging |
 | **Get()** | Count correct, each memory mapped, empty collection, unpaged call still returns every memory, exception rethrow |
 | **Update** | Repository Update called with correct data, SaveChanges called, CreatedDateTime preserved, UpdatedTimestamp set, exception rethrow on Update, exception rethrow on Get during update |
 | **Delete** | Repository Remove called with correct ID, SaveChanges called, exception rethrow on Remove, exception rethrow on SaveChanges after Remove |
@@ -105,6 +109,19 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Constructor/Count** | Empty count zero, Empty list empty, Three memories count three, Single memory contains that memory, Count equals memories count |
 | **Ordering** | Different UpdatedDateTime → descending, Null UpdatedDateTime → CreatedDateTime descending, Mixed → UpdatedDateTime takes priority |
 | **Pagination metadata** | `PagedResult` maps page, page size, total count, total pages, `hasMore` and `nextPage`; last page has `nextPage = null`; empty result has zero totals and `count` |
+
+#### GetMemoriesBatchRequestTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Normalisation** | Comma-separated and repeated identifiers are split, trimmed and de-duplicated case-insensitively |
+| **Validation** | Empty and blank identifier collections fail; more than one hundred identifiers fail |
+
+#### GetMemoriesBatchResponseTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Constructor** | Batch result maps `count`, memories, `missingIds` and `omittedIds` |
 
 #### MemorySummaryRetrievalTests.cs
 
@@ -138,6 +155,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Read tools** | Empty collection page and zero totals, service page order and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
 | **Summary tool** | Default and explicit pagination, per-field summary mapping, legacy empty summary, first budget-safe page with `hasMore`/`nextPage`, concatenated pages within the response budget, serialisation contract with no `content`/`source`/`confidence`, page and page-size validation before the service call, retrieval failure identity |
 | **Paging** | Omitted pagination maps the first budget-safe page and metadata, `hasMore`/`nextPage` on continuation pages, last page has `nextPage = null`, default and custom maximum page size rejected before the service call, a seeded 49-record collection serialises within the response budget, concatenated pages return every record exactly once |
+| **Batch tool** | Request-order results, comma-separated splitting and trimming, duplicate collapsing, missing identifiers alongside found records, empty/blank and over-limit identifier validation before the service call, response-budget omissions, camel-case batch contract (`memories`, `count`, `missingIds`, `omittedIds`) |
 | **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, confidence and identifier validation |
 | **Limits** | Default and custom summary limits, custom content limit, validation before any service call |
 | **Serialisation** | Memory contract (`id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `source`, `confidence`) and collection contract (`memories`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) camel-case contracts; summary contract (`id`, `createdDateTime`, `updatedDateTime`, `summary`) and summary collection contract (`summaries`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) |
@@ -178,11 +196,13 @@ GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
-├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries and structured content
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, batch retrieval and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
 ├── MemoriesApiLegacyStoreIntegrationTests.cs # Legacy summary compatibility
+├── MemoriesBatchIntegrationTests.cs       # Batch retrieval query forms, validation and missing identifiers
+├── MemoriesBatchBudgetIntegrationTests.cs # Batch response budget and omitted-identifier round trip
 ├── MemoriesPaginationIntegrationTests.cs  # REST page budgets, metadata and validation
 ├── MemoriesPaginationOrderingIntegrationTests.cs # Global ordering across pages
 ├── MemoriesPaginationBudgetIntegrationTests.cs # Serialised pages within a lowered response budget
@@ -365,6 +385,24 @@ public void TearDown()
 | `GivenTwoPages_WhenConcatenatingResults_ThenGlobalOrderingIsPreserved` | Page concatenation matches the full ordering |
 | `GivenCustomDefaultPageSizeAndBudgetInConfiguration_WhenGettingAll_ThenTheConfiguredValuesAreUsed` | Configured default and budget drive the page |
 
+#### Batch retrieval (GET /Memories/batch)
+
+| Test | Description |
+|------|-------------|
+| `GivenRepeatedIdsQueryParameters_WhenGettingBatch_ThenRequestedMemoriesAreReturned` | Repeated `ids` parameters return the requested records in order |
+| `GivenCommaSeparatedIds_WhenGettingBatch_ThenRequestedMemoriesAreReturned` | A single comma-separated `ids` value is split and trimmed |
+| `GivenMixedQueryForms_WhenGettingBatch_ThenBothFormatsAreAccepted` | Repeated and comma-separated forms combine |
+| `GivenDuplicateIds_WhenGettingBatch_ThenEachMemoryIsReturnedOnce` | Duplicates are collapsed |
+| `GivenUnknownIds_WhenGettingBatch_ThenMissingIdsAreReturnedWithStatusOk` | Unknown identifiers are reported in `missingIds` with 200 |
+| `GivenNoIds_WhenGettingBatch_ThenBadRequestIsReturned` | No identifiers returns 400 |
+| `GivenBlankIdSegment_WhenGettingBatch_ThenBadRequestIsReturned` | A blank identifier segment returns 400 |
+| `GivenOneHundredAndOneIds_WhenGettingBatch_ThenBadRequestIsReturned` | More than the configured identifier maximum returns 400 |
+| `GivenUrlEncodedIds_WhenGettingBatch_ThenMemoriesAreReturned` | Percent-encoded identifiers are decoded |
+| `GivenNoAuthorisationHeader_WhenGettingBatch_ThenServerErrorIsReturned` | Batch retrieval keeps API-key authorisation |
+| `GivenBatchLargerThanTheResponseBudget_WhenGettingBatch_ThenIncludedRecordsAndOmittedIdsAreReturned` | Lowered `maxResponseCharacters` fills included records up to the budget and reports the rest in `omittedIds`; the serialised response stays within the budget |
+| `GivenOmittedIds_WhenGettingBatchInSmallerGroups_ThenTheOmittedRecordsAreRetrievable` | Re-requesting each omitted identifier retrieves it |
+| `GivenBatchResponse_WhenInspectingTheContract_ThenSummaryIsIncludedAndPagingMetadataIsAbsent` | Batch records include `summary`; the response has no pagination metadata and keeps `missingIds` distinct from `omittedIds` |
+
 #### Update (PUT /Memories)
 
 | Test | Description |
@@ -415,6 +453,17 @@ public void TearDown()
 | `GivenManyMemories_WhenCallingGetSummaries_ThenTheFirstBudgetSafePageIsReturnedWithHasMoreAndNextPage` | Summary pages obey the character budget and expose continuation metadata |
 | `GivenEverySummaryPage_WhenCallingGetSummaries_ThenTheSerialisedResponseStaysWithinTheBudget` | Every summary page serialises within `maxResponseCharacters` |
 | `GivenPageSizeAboveConfiguredMaximum_WhenCallingGetSummaries_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingGetManySchema_ThenIdsIsARequiredArray` | `memory_get_many` exposes a required `ids` array in its schema |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingGetManyAnnotations_ThenItIsReadOnlyAndIdempotent` | `memory_get_many` is read-only and idempotent |
+| `GivenKnownIds_WhenCallingGetMany_ThenMemoriesAreReturnedInRequestOrder` | Requested records are returned in request order with count and identifier collections |
+| `GivenCommaSeparatedIds_WhenCallingGetMany_ThenTheyAreSplitAndTrimmed` | A comma-separated `ids` value is split and trimmed |
+| `GivenDuplicateIds_WhenCallingGetMany_ThenEachMemoryAppearsOnce` | Duplicates are collapsed |
+| `GivenUnknownIds_WhenCallingGetMany_ThenMissingIdsAreReturnedWithTheFoundMemories` | Unknown identifiers are reported in `missingIds` |
+| `GivenEmptyOrBlankIds_WhenCallingGetMany_ThenTheToolFails` | Empty or blank identifier collections produce a tool error |
+| `GivenIdsAboveConfiguredMaximum_WhenCallingGetMany_ThenTheToolFails` | More than the configured identifier maximum produces a tool error |
+| `GivenKnownIdsWhoseRecordsExceedTheResponseBudget_WhenCallingGetMany_ThenOmittedIdsAreReturned` | Records beyond the response budget are reported in `omittedIds` and the response stays within the budget |
+| `GivenBatchResult_WhenInspectingStructuredContent_ThenSummaryAndIdentifierCollectionsArePresent` | Batch records include `summary`; the response carries `missingIds` and `omittedIds` and no pagination metadata |
+| `GivenTheSameIds_WhenCallingBatchMcpAndRest_ThenEquivalentRecordsAreReturned` | Batch MCP and REST results are equivalent for the same input |
 
 ---
 

@@ -136,7 +136,7 @@ Invalid values throw `InvalidOperationException` during startup and the applicat
 
 **Log Format:**
 Structured log entries include:
-- Operation name (CreateMemory, GetMemory, GetMemories, GetMemorySummaries, UpdateMemory, DeleteMemory)
+- Operation name (CreateMemory, GetMemory, GetMemories, GetMemoriesByIds, GetMemorySummaries, UpdateMemory, DeleteMemory)
 - Status (Started, Success, Failure)
 - Context: memory ID, content, source, confidence, count
 - Exception details on failure

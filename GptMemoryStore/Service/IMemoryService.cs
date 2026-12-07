@@ -10,6 +10,8 @@ namespace GptMemoryStore.Service
 
         public GptMemory Get(string id);
 
+        public MemoryBatchResult Get(IEnumerable<string> ids);
+
         public IEnumerable<GptMemory> Get();
 
         public PagedResult<GptMemory> Get(int page, int pageSize);

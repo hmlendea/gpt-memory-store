@@ -56,6 +56,7 @@ All tools return structured content. Read tools are idempotent; update and delet
 |------|--------|------------|-------|--------|
 | `memory_get_all` | Read | Yes | optional `page`, optional `pageSize` | One budget-safe page of the collection, ordered by updated then created timestamp descending, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
 | `memory_get` | Read | Yes | `id` | Single memory record |
+| `memory_get_many` | Read | Yes | `ids` | Several full records by identifier, in request order, with `count`, `missingIds` and `omittedIds` |
 | `memory_get_summaries` | Read | Yes | optional `page`, optional `pageSize` | One budget-safe page of summaries without content, ordered by updated then created timestamp descending, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
 | `memory_add` | Write | No | `content`, `source`, `confidence`, optional `summary` | Created record including generated `id` |
 | `memory_update` | Write | Yes | `id`, `content`, `source`, `confidence`, optional `summary` | Updated record; creation timestamp preserved |
@@ -66,6 +67,8 @@ All tools return structured content. Read tools are idempotent; update and delet
 `memory_get_all` is paged rather than unbounded. `page` defaults to `1`, and `pageSize` defaults to `limitsSettings.defaultPageSize` (`50`) and must not exceed `limitsSettings.maxPageSize` (`200`). The character budget (`limitsSettings.maxFullMemoryPageCharacters`, default `21000`) normally stops a page before the record count does, so a single call never returns the whole collection when it exceeds `limitsSettings.maxResponseCharacters` (default `24000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete collection.
 
 `memory_get_summaries` returns only the identifier, both timestamps and the summary; content, source and confidence are never returned. It shares the pagination defaults and limits of `memory_get_all`, but its page is bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete summary collection.
+
+`memory_get_many` retrieves several full records by identifier in one response. The `ids` argument is required and may contain repeated, comma-separated, or mixed values; each value is trimmed and split on commas, and duplicates are removed case-insensitively while first-request order is preserved. The number of distinct identifiers must not exceed `limitsSettings.maxBatchIdentifiers` (default `100`). The response is bounded by `limitsSettings.maxResponseCharacters` (default `24000`): records that do not fit are returned in `omittedIds`, and identifiers that do not exist are returned in `missingIds`. Prefer this tool over `memory_get_all` when several identifiers are already known.
 
 ### Collection Result Shape
 
@@ -134,12 +137,38 @@ All tools return structured content. Read tools are idempotent; update and delet
 
 As with the collection result, `count` reports the summaries in this response and `totalCount` reports every stored record. `totalPages` is `0` when the store is empty, `hasMore` is `false` on the last page, and `nextPage` is `null` when no further page exists.
 
+### Batch Result Shape
+
+`memory_get_many` returns the following shape. The response carries no pagination metadata.
+
+```json
+{
+  "memories": [
+    {
+      "id": "0d7d6955-c4b4-497e-b043-d0c83863f182",
+      "createdDateTime": "2012-09-05T10:30:00.0000000+00:00",
+      "updatedDateTime": null,
+      "content": "Solaire of Astora enjoys Dark Souls.",
+      "summary": "Solaire enjoys Dark Souls.",
+      "source": "An explicit user request.",
+      "confidence": 0.613
+    }
+  ],
+  "count": 1,
+  "missingIds": ["unknown-id"],
+  "omittedIds": ["budget-omitted-id"]
+}
+```
+
+`count` reports the records in this response. `missingIds` lists identifiers that do not exist, and `omittedIds` lists existing records withheld by the response character budget; the two are distinct. Re-request `omittedIds` in a smaller batch, or one identifier at a time, until the list is empty.
+
 ### Validation Rules
 
 - `confidence` must be between `0` and `1`.
 - `id` must be non-blank where required.
 - `content` and `summary` must not exceed the configured limits; the tools reject over-limit values before any service call.
-- All limits come from the `limitsSettings` configuration section, are validated at startup, and require a restart to change. The defaults are `maxContentLength` = `20000` and `maxSummaryLength` = `512`.
+- `ids` on `memory_get_many` must contain at least one non-blank identifier and must not exceed the configured identifier limit after de-duplication.
+- All limits come from the `limitsSettings` configuration section, are validated at startup, and require a restart to change. The defaults are `maxContentLength` = `20000`, `maxSummaryLength` = `512` and `maxBatchIdentifiers` = `100`.
 - Validation errors surface as protocol errors and never trigger service calls.
 
 ## Error Behaviour

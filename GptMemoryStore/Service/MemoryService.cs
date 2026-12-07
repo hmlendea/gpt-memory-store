@@ -99,6 +99,114 @@ namespace GptMemoryStore.Service
             }
         }
 
+        public MemoryBatchResult Get(IEnumerable<string> ids)
+        {
+            if (ids is null)
+            {
+                throw new ArgumentNullException(nameof(ids));
+            }
+
+            List<string> requestedIds = [];
+            HashSet<string> seenIds = new(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string? id in ids)
+            {
+                if (id is null)
+                {
+                    throw new ArgumentException("Identifiers must not be blank.", nameof(ids));
+                }
+
+                string trimmedId = id.Trim();
+                if (string.IsNullOrWhiteSpace(trimmedId))
+                {
+                    throw new ArgumentException("Identifiers must not be blank.", nameof(ids));
+                }
+
+                if (seenIds.Add(trimmedId))
+                {
+                    requestedIds.Add(trimmedId);
+                }
+            }
+
+            if (requestedIds.Count == 0)
+            {
+                throw new ArgumentException("At least one identifier is required.", nameof(ids));
+            }
+
+            if (requestedIds.Count > memoryLimits.MaxBatchIdentifiers)
+            {
+                throw new ArgumentException(
+                    $"The number of identifiers must not exceed {memoryLimits.MaxBatchIdentifiers}.",
+                    nameof(ids));
+            }
+
+            logger.Info(
+                GptMemoryStoreOperation.GetMemoriesByIds,
+                OperationStatus.Started,
+                new LogInfo(GptMemoryStoreLogInfoKey.RequestedCount, requestedIds.Count));
+
+            try
+            {
+                List<GptMemory> memories = [];
+                List<string> missingIds = [];
+                List<string> omittedIds = [];
+                int responseCharacters = 0;
+
+                foreach (string id in requestedIds)
+                {
+                    GptMemory memory;
+                    try
+                    {
+                        memory = repository.Get(id).ToServiceModel();
+                    }
+                    catch (EntityNotFoundException)
+                    {
+                        missingIds.Add(id);
+                        continue;
+                    }
+                    catch (KeyNotFoundException)
+                    {
+                        missingIds.Add(id);
+                        continue;
+                    }
+
+                    int recordCharacters = GetRecordCharacters(memory);
+                    if (responseCharacters + recordCharacters > memoryLimits.MaxResponseCharacters)
+                    {
+                        omittedIds.Add(id);
+                        continue;
+                    }
+
+                    memories.Add(memory);
+                    responseCharacters += recordCharacters;
+                }
+
+                logger.Debug(
+                    GptMemoryStoreOperation.GetMemoriesByIds,
+                    OperationStatus.Success,
+                    new LogInfo(GptMemoryStoreLogInfoKey.RequestedCount, requestedIds.Count),
+                    new LogInfo(GptMemoryStoreLogInfoKey.FoundCount, memories.Count),
+                    new LogInfo(GptMemoryStoreLogInfoKey.MissingCount, missingIds.Count),
+                    new LogInfo(GptMemoryStoreLogInfoKey.OmittedCount, omittedIds.Count));
+
+                return new MemoryBatchResult
+                {
+                    Memories = memories,
+                    MissingIds = missingIds,
+                    OmittedIds = omittedIds
+                };
+            }
+            catch (Exception)
+            {
+                logger.Error(
+                    GptMemoryStoreOperation.GetMemoriesByIds,
+                    OperationStatus.Failure,
+                    new LogInfo(GptMemoryStoreLogInfoKey.RequestedCount, requestedIds.Count));
+
+                throw;
+            }
+        }
+
         public IEnumerable<GptMemory> Get()
         {
             logger.Info(
@@ -304,6 +412,9 @@ namespace GptMemoryStore.Service
 
             return value.Length;
         }
+
+        private int GetRecordCharacters(GptMemory memory)
+            => GetLength(memory.Content) + memoryLimits.RecordMetadataReserveCharacters;
 
         public void Delete(string id)
         {

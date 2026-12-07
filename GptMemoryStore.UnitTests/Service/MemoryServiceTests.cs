@@ -243,6 +243,175 @@ namespace GptMemoryStore.UnitTests.Service
         }
 
         [Test]
+        public void GivenKnownIdentifiers_WhenGettingByIds_ThenMemoriesAreReturnedInRequestOrder()
+        {
+            GptMemoryDataObject first = BuildTestDataObject("id-613", "Ilarion Pintilie content");
+            GptMemoryDataObject second = BuildTestDataObject("id-873", "Vasile Ciupitu content");
+            repositoryMock.Setup(repository => repository.Get(first.Id)).Returns(first);
+            repositoryMock.Setup(repository => repository.Get(second.Id)).Returns(second);
+
+            MemoryBatchResult result = service.Get([second.Id, first.Id]);
+
+            Assert.That(result.Memories.Select(memory => memory.Id), Is.EqualTo([second.Id, first.Id]));
+            Assert.That(result.MissingIds, Is.Empty);
+            Assert.That(result.OmittedIds, Is.Empty);
+        }
+
+        [Test]
+        public void GivenDuplicateIdentifiers_WhenGettingByIds_ThenResultContainsEachMemoryOnce()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject();
+            repositoryMock.Setup(repository => repository.Get(dataObject.Id)).Returns(dataObject);
+
+            MemoryBatchResult result = service.Get([dataObject.Id, dataObject.Id]);
+
+            Assert.That(result.Memories.Select(memory => memory.Id), Is.EqualTo([dataObject.Id]));
+            repositoryMock.Verify(repository => repository.Get(dataObject.Id), Times.Once);
+        }
+
+        [Test]
+        public void GivenDuplicateIdentifiersWithDifferentCase_WhenGettingByIds_ThenTheyAreTreatedAsOne()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject("test-memory-id", "Test memory content");
+            repositoryMock.Setup(repository => repository.Get(dataObject.Id)).Returns(dataObject);
+
+            MemoryBatchResult result = service.Get([" test-memory-id ", "TEST-MEMORY-ID"]);
+
+            Assert.That(result.Memories.Select(memory => memory.Id), Is.EqualTo([dataObject.Id]));
+            repositoryMock.Verify(repository => repository.Get("test-memory-id"), Times.Once);
+        }
+
+        [Test]
+        public void GivenUnknownIdentifiers_WhenGettingByIds_ThenTheyAreReportedInMissingIdsInRequestOrder()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject("id-613", "Ilarion Pintilie content");
+            repositoryMock.Setup(repository => repository.Get(dataObject.Id)).Returns(dataObject);
+            repositoryMock.Setup(repository => repository.Get("id-unknown-a")).Throws<KeyNotFoundException>();
+            repositoryMock.Setup(repository => repository.Get("id-unknown-b")).Throws<KeyNotFoundException>();
+
+            MemoryBatchResult result = service.Get(["id-unknown-a", dataObject.Id, "id-unknown-b"]);
+
+            Assert.That(result.MissingIds, Is.EqualTo(["id-unknown-a", "id-unknown-b"]));
+            Assert.That(result.Memories.Select(memory => memory.Id), Is.EqualTo([dataObject.Id]));
+        }
+
+        [Test]
+        public void GivenMixedKnownAndUnknownIdentifiers_WhenGettingByIds_ThenBothCollectionsAreCorrect()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject("id-613", "Ilarion Pintilie content");
+            repositoryMock.Setup(repository => repository.Get(dataObject.Id)).Returns(dataObject);
+            repositoryMock.Setup(repository => repository.Get("id-unknown")).Throws<KeyNotFoundException>();
+
+            MemoryBatchResult result = service.Get([dataObject.Id, "id-unknown"]);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Memories.Select(memory => memory.Id), Is.EqualTo([dataObject.Id]));
+                Assert.That(result.MissingIds, Is.EqualTo(["id-unknown"]));
+                Assert.That(result.OmittedIds, Is.Empty);
+            }
+        }
+
+        [Test]
+        public void GivenEmptyIdentifierCollection_WhenGettingByIds_ThenArgumentExceptionIsThrown()
+        {
+            Assert.That(() => service.Get([]), Throws.ArgumentException);
+            repositoryMock.Verify(repository => repository.Get(It.IsAny<string>()), Times.Never);
+        }
+
+        [Test]
+        public void GivenBlankIdentifier_WhenGettingByIds_ThenArgumentExceptionIsThrown()
+        {
+            Assert.That(() => service.Get(["  "]), Throws.ArgumentException);
+            repositoryMock.Verify(repository => repository.Get(It.IsAny<string>()), Times.Never);
+        }
+
+        [Test]
+        public void GivenIdentifiersAboveTheConfiguredMaximum_WhenGettingByIds_ThenArgumentExceptionIsThrown()
+        {
+            string[] ids = Enumerable.Range(0, 101).Select(index => $"id-{index}").ToArray();
+
+            Assert.That(() => service.Get(ids), Throws.ArgumentException);
+            repositoryMock.Verify(repository => repository.Get(It.IsAny<string>()), Times.Never);
+        }
+
+        [Test]
+        public void GivenCustomMaximum_WhenGettingByIdsWithTooManyIdentifiers_ThenArgumentExceptionIsThrown()
+        {
+            service = new(repositoryMock.Object, loggerMock.Object, new MemoryLimits { MaxBatchIdentifiers = 2 });
+
+            Assert.That(() => service.Get(["id-1", "id-2", "id-3"]), Throws.ArgumentException);
+            repositoryMock.Verify(repository => repository.Get(It.IsAny<string>()), Times.Never);
+        }
+
+        [Test]
+        public void GivenKnownIdentifiersWhoseRecordsExceedTheResponseBudget_WhenGettingByIds_ThenOnlyTheRecordsThatFitAreReturnedAndTheRestAreOmitted()
+        {
+            GptMemoryDataObject first = BuildTestDataObject("id-1", new string('c', 90));
+            GptMemoryDataObject second = BuildTestDataObject("id-2", new string('c', 90));
+            repositoryMock.Setup(repository => repository.Get(first.Id)).Returns(first);
+            repositoryMock.Setup(repository => repository.Get(second.Id)).Returns(second);
+            service = new(
+                repositoryMock.Object,
+                loggerMock.Object,
+                new MemoryLimits { MaxResponseCharacters = 200, RecordMetadataReserveCharacters = 100 });
+
+            MemoryBatchResult result = service.Get([first.Id, second.Id]);
+
+            Assert.That(result.Memories.Select(memory => memory.Id), Is.EqualTo([first.Id]));
+            Assert.That(result.OmittedIds, Is.EqualTo([second.Id]));
+            Assert.That(result.MissingIds, Is.Empty);
+        }
+
+        [Test]
+        public void GivenRepositoryFailure_WhenGettingByIds_ThenExceptionIsLoggedAndPropagated()
+        {
+            InvalidOperationException failure = new("repository failure");
+            repositoryMock.Setup(repository => repository.Get("id-613")).Throws(failure);
+
+            bool wasThrown = false;
+            try
+            {
+                service.Get(["id-613"]);
+            }
+            catch (InvalidOperationException exception)
+            {
+                wasThrown = true;
+                Assert.That(exception, Is.SameAs(failure));
+            }
+
+            Assert.That(wasThrown, Is.True);
+            loggerMock.Verify(
+                logger => logger.Error(
+                    It.Is<Operation>(operation => operation.Name == nameof(GptMemoryStoreOperation.GetMemoriesByIds)),
+                    It.Is<OperationStatus>(status => status.Name == nameof(OperationStatus.Failure)),
+                    It.IsAny<LogInfo[]>()),
+                Times.Once);
+        }
+
+        [Test]
+        public void GivenBatchResult_WhenGettingByIds_ThenCountsAreLoggedWithoutIdentifiers()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject("id-613", "Ilarion Pintilie content");
+            repositoryMock.Setup(repository => repository.Get(dataObject.Id)).Returns(dataObject);
+            repositoryMock.Setup(repository => repository.Get("id-unknown")).Throws<KeyNotFoundException>();
+
+            service.Get([dataObject.Id, "id-unknown"]);
+
+            loggerMock.Verify(
+                logger => logger.Debug(
+                    It.Is<Operation>(operation => operation.Name == nameof(GptMemoryStoreOperation.GetMemoriesByIds)),
+                    It.Is<OperationStatus>(status => status.Name == nameof(OperationStatus.Success)),
+                    It.Is<LogInfo[]>(logInfos =>
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.RequestedCount) && logInfo.Value == "2") &&
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.FoundCount) && logInfo.Value == "1") &&
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.MissingCount) && logInfo.Value == "1") &&
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.OmittedCount) && logInfo.Value == "0") &&
+                        logInfos.All(logInfo => logInfo.Value != dataObject.Id && logInfo.Value != "id-unknown"))),
+                Times.Once);
+        }
+
+        [Test]
         public void GivenThreeMemoriesExist_WhenGettingAll_ThenThreeMemoriesAreReturned()
         {
             repositoryMock.Setup(repository => repository.GetAll()).Returns(
