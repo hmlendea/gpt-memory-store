@@ -140,7 +140,7 @@ Paths:
 - `GptMemoryStore/Api/Responses`
 
 Responsibilities:
-- Accept routes, request bodies, and collection pagination query parameters for memory CRUD operations and tag discovery.
+- Accept routes, request bodies, and collection pagination query parameters for memory CRUD operations, tag discovery and tag-filtered retrieval.
 - Convert domain models into the collection, individual read-response, batch read-response and tag-discovery contracts, including the transport paging metadata.
 
 Boundary rules:
@@ -149,6 +149,7 @@ Boundary rules:
 - Collection reads bind `page` and `pageSize` from the query string, normalise omitted values from `MemoryLimits`, and reject values outside the configured range with HTTP 400.
 - Batch reads flatten repeated and comma-separated `ids` query values, reject empty, blank or over-limit identifier lists with HTTP 400, and return the records with `count`, `missingIds` and `omittedIds`.
 - Tag discovery binds the shared pagination query contract, rejects invalid page values with HTTP 400, and returns distinct tags with `count`, page metadata and continuation fields.
+- Tag-filtered reads bind the tag from the route and the pagination query contract, reject malformed tags with HTTP 400, and reuse the full-memory and summary collection responses without introducing new response types.
 
 ### Application Service
 
@@ -159,8 +160,9 @@ Paths:
 Responsibilities:
 - Own CRUD orchestration, domain model representation, data-object mapping, and structured operation logging.
 - Preserve the existing record's creation timestamp during revision.
-- Return budget-aware pages for full records, summary-only projections and distinct tag discovery;
-  summary and tag pages charge the `maxSummaryPageCharacters` budget and never expose record content.
+- Return budget-aware pages for full records, summary-only projections, distinct tag discovery and
+  exact tag-filtered retrieval; summary and tag pages charge the `maxSummaryPageCharacters` budget and
+  never expose record content.
 - Retrieve multiple records by identifier in request order, separating unknown identifiers from
   records omitted by the response budget.
 
@@ -175,14 +177,14 @@ Paths:
 - `GptMemoryStore/Configuration/McpSettings.cs`
 
 Responsibilities:
-- Expose eight structured tools over stateless Streamable HTTP at `/mcp`.
+- Expose ten structured tools over stateless Streamable HTTP at `/mcp`.
 - Validate OAuth bearer tokens and the configured scope, and publish protected-resource metadata.
 
 Boundary rules:
 - The endpoint is mapped only when `McpSettings:IsEnabled` is true.
 - MCP uses the external OAuth authority; the application does not issue tokens or accept the REST API key.
 - Tools depend on `IMemoryService`, not repositories.
-- Read tools, including the summary-only `memory_get_summaries` and the tag-only `memory_get_tags`, return budget-aware pages and never expose fields beyond their documented contract.
+- Read tools, including the summary-only `memory_get_summaries` and `memory_get_summaries_by_tag`, the tag-only `memory_get_tags`, and the tag-filtered `memory_get_by_tag`, return budget-aware pages and never expose fields beyond their documented contract.
 
 ### Persistence and Configuration
 

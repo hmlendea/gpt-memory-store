@@ -119,7 +119,7 @@ namespace GptMemoryStore.IntegrationTests
 
             Assert.That(
                 tools.Select(tool => tool.Name),
-                Is.EquivalentTo(["memory_get_all", "memory_get", "memory_get_many", "memory_get_summaries", "memory_get_tags", "memory_add", "memory_update", "memory_delete"]));
+                Is.EquivalentTo(["memory_get_all", "memory_get", "memory_get_many", "memory_get_summaries", "memory_get_by_tag", "memory_get_summaries_by_tag", "memory_get_tags", "memory_add", "memory_update", "memory_delete"]));
         }
 
         [Test]
@@ -141,6 +141,12 @@ namespace GptMemoryStore.IntegrationTests
                 Assert.That(FindTool(tools, "memory_get_summaries").ProtocolTool.Annotations!.IdempotentHint, Is.True);
                 Assert.That(FindTool(tools, "memory_get_tags").ProtocolTool.Annotations!.ReadOnlyHint, Is.True);
                 Assert.That(FindTool(tools, "memory_get_tags").ProtocolTool.Annotations!.IdempotentHint, Is.True);
+                Assert.That(FindTool(tools, "memory_get_by_tag").ProtocolTool.Annotations!.ReadOnlyHint, Is.True);
+                Assert.That(FindTool(tools, "memory_get_by_tag").ProtocolTool.Annotations!.IdempotentHint, Is.True);
+                Assert.That(FindTool(tools, "memory_get_by_tag").ProtocolTool.Annotations!.OpenWorldHint, Is.Not.True);
+                Assert.That(FindTool(tools, "memory_get_summaries_by_tag").ProtocolTool.Annotations!.ReadOnlyHint, Is.True);
+                Assert.That(FindTool(tools, "memory_get_summaries_by_tag").ProtocolTool.Annotations!.IdempotentHint, Is.True);
+                Assert.That(FindTool(tools, "memory_get_summaries_by_tag").ProtocolTool.Annotations!.OpenWorldHint, Is.Not.True);
                 Assert.That(FindTool(tools, "memory_add").ProtocolTool.Annotations!.ReadOnlyHint, Is.Not.True);
                 Assert.That(FindTool(tools, "memory_add").ProtocolTool.Annotations!.IdempotentHint, Is.Not.True);
                 Assert.That(FindTool(tools, "memory_update").ProtocolTool.Annotations!.DestructiveHint, Is.True);
@@ -1150,6 +1156,295 @@ namespace GptMemoryStore.IntegrationTests
                 new Dictionary<string, object?> { ["pageSize"] = 201 });
 
             Assert.That(result.IsError, Is.True);
+        }
+
+        [TestCase("memory_get_by_tag")]
+        [TestCase("memory_get_summaries_by_tag")]
+        public async Task GivenAnAuthenticatedProtocolClient_WhenInspectingTagRetrievalSchemas_ThenTagIsRequiredAndPaginationIsOptional(
+            string toolName)
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            IList<McpClientTool> tools = await mcpClient.ListToolsAsync();
+            JsonElement schema = FindTool(tools, toolName).ProtocolTool.InputSchema;
+            JsonElement properties = schema.GetProperty("properties");
+            string[] optionalParameters = ["page", "pageSize"];
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(properties.TryGetProperty("tag", out JsonElement tag), Is.True);
+                Assert.That(tag.GetProperty("type").GetString(), Is.EqualTo("string"));
+                Assert.That(
+                    schema.GetProperty("required").EnumerateArray().Select(item => item.GetString()),
+                    Does.Contain("tag"));
+
+                foreach (string parameter in optionalParameters)
+                {
+                    Assert.That(properties.TryGetProperty(parameter, out JsonElement property), Is.True);
+                    Assert.That(
+                        property.GetProperty("type").EnumerateArray().Select(item => item.GetString()),
+                        Is.EqualTo(["integer", "null"]));
+
+                    bool isRequired = schema.TryGetProperty("required", out JsonElement required) &&
+                        required.EnumerateArray().Select(item => item.GetString()).Contains(parameter);
+                    Assert.That(isRequired, Is.False);
+                }
+            }
+        }
+
+        [Test]
+        public async Task GivenTaggedMemory_WhenCallingGetByTag_ThenFullMemoryIsReturned()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string identifier = await AddMemoryAsync(
+                mcpClient,
+                "Solaire of Astora enjoys Dark Souls.",
+                "Solaire enjoys Dark Souls.",
+                ["preferences", "project"]);
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_by_tag",
+                new Dictionary<string, object?> { ["tag"] = "preferences" });
+            JsonElement structured = result.StructuredContent!.Value;
+            JsonElement memory = structured.GetProperty("memories")[0];
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.IsError, Is.Not.True);
+                Assert.That(memory.GetProperty("id").GetString(), Is.EqualTo(identifier));
+                Assert.That(
+                    memory.GetProperty("content").GetString(),
+                    Is.EqualTo("Solaire of Astora enjoys Dark Souls."));
+                Assert.That(memory.GetProperty("summary").GetString(), Is.EqualTo("Solaire enjoys Dark Souls."));
+                Assert.That(
+                    memory.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()),
+                    Is.EqualTo(["preferences", "project"]));
+                Assert.That(memory.TryGetProperty("source", out _), Is.True);
+                Assert.That(memory.TryGetProperty("confidence", out _), Is.True);
+                Assert.That(structured.GetProperty("count").GetInt32(), Is.EqualTo(1));
+                Assert.That(structured.GetProperty("page").GetInt32(), Is.EqualTo(1));
+                Assert.That(structured.GetProperty("pageSize").GetInt32(), Is.EqualTo(50));
+                Assert.That(structured.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+                Assert.That(structured.GetProperty("totalPages").GetInt32(), Is.EqualTo(1));
+                Assert.That(structured.GetProperty("hasMore").GetBoolean(), Is.False);
+                Assert.That(structured.GetProperty("nextPage").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            }
+        }
+
+        [Test]
+        public async Task GivenUnknownTag_WhenCallingGetByTag_ThenAnEmptyPageIsReturned()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            await AddMemoryAsync(mcpClient, "Content.", "Summary.", ["preferences"]);
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_by_tag",
+                new Dictionary<string, object?> { ["tag"] = "unknown" });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.IsError, Is.Not.True);
+                Assert.That(structured.GetProperty("memories").GetArrayLength(), Is.Zero);
+                Assert.That(structured.GetProperty("count").GetInt32(), Is.Zero);
+                Assert.That(structured.GetProperty("totalCount").GetInt32(), Is.Zero);
+                Assert.That(structured.GetProperty("totalPages").GetInt32(), Is.Zero);
+                Assert.That(structured.GetProperty("hasMore").GetBoolean(), Is.False);
+            }
+        }
+
+        [TestCase("Not A Tag")]
+        [TestCase("UPPERCASE!")]
+        [TestCase(" ")]
+        public async Task GivenMalformedTag_WhenCallingGetByTag_ThenTheToolFails(string tag)
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_by_tag",
+                new Dictionary<string, object?> { ["tag"] = tag });
+
+            Assert.That(result.IsError, Is.True);
+        }
+
+        [Test]
+        public async Task GivenMixedCaseTag_WhenCallingGetByTag_ThenMatchingIsCaseInsensitive()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            await AddMemoryAsync(mcpClient, "Content.", "Summary.", ["preferences"]);
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_by_tag",
+                new Dictionary<string, object?> { ["tag"] = "  PreFerences " });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.IsError, Is.Not.True);
+                Assert.That(structured.GetProperty("count").GetInt32(), Is.EqualTo(1));
+            }
+        }
+
+        [Test]
+        public async Task GivenSubstringTag_WhenCallingGetByTag_ThenNoFalsePositiveIsReturned()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            await AddMemoryAsync(mcpClient, "Workshop content.", "Workshop summary.", ["workshop"]);
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_by_tag",
+                new Dictionary<string, object?> { ["tag"] = "work" });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.IsError, Is.Not.True);
+                Assert.That(structured.GetProperty("memories").GetArrayLength(), Is.Zero);
+                Assert.That(structured.GetProperty("totalCount").GetInt32(), Is.Zero);
+            }
+        }
+
+        [Test]
+        public async Task GivenOmittedPagination_WhenCallingGetByTag_ThenDefaultsAreUsed()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            await AddMemoryAsync(mcpClient, "Content.", "Summary.", ["preferences"]);
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_by_tag",
+                new Dictionary<string, object?> { ["tag"] = "preferences" });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(structured.GetProperty("page").GetInt32(), Is.EqualTo(1));
+                Assert.That(
+                    structured.GetProperty("pageSize").GetInt32(),
+                    Is.EqualTo(new MemoryLimits().DefaultPageSize));
+            }
+        }
+
+        [Test]
+        public async Task GivenManyTaggedMemories_WhenCallingGetByTag_ThenThePageStaysWithinTheResponseBudget()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            for (int index = 0; index < 22; index++)
+            {
+                await AddMemoryAsync(
+                    mcpClient,
+                    new string('c', 1000),
+                    $"Summary {index}.",
+                    ["preferences"]);
+            }
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_by_tag",
+                new Dictionary<string, object?> { ["tag"] = "preferences" });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.IsError, Is.Not.True);
+                Assert.That(structured.GetProperty("totalCount").GetInt32(), Is.EqualTo(22));
+                Assert.That(
+                    structured.GetProperty("count").GetInt32(),
+                    Is.LessThanOrEqualTo(new MemoryLimits().MaxPageSize));
+                Assert.That(
+                    structured.GetRawText().Length,
+                    Is.LessThanOrEqualTo(new MemoryLimits().MaxResponseCharacters));
+            }
+        }
+
+        [Test]
+        public async Task GivenTaggedMemories_WhenCallingGetSummariesByTag_ThenSummariesExposeTagsAndNoContent()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string identifier = await AddMemoryAsync(
+                mcpClient,
+                "Solaire of Astora enjoys Dark Souls.",
+                "Solaire enjoys Dark Souls.",
+                ["preferences", "project"]);
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_summaries_by_tag",
+                new Dictionary<string, object?> { ["tag"] = "project" });
+            JsonElement structured = result.StructuredContent!.Value;
+            JsonElement summary = structured.GetProperty("summaries")[0];
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.IsError, Is.Not.True);
+                Assert.That(summary.GetProperty("id").GetString(), Is.EqualTo(identifier));
+                Assert.That(summary.GetProperty("summary").GetString(), Is.EqualTo("Solaire enjoys Dark Souls."));
+                Assert.That(
+                    summary.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()),
+                    Is.EqualTo(["preferences", "project"]));
+                Assert.That(summary.TryGetProperty("content", out _), Is.False);
+                Assert.That(summary.TryGetProperty("source", out _), Is.False);
+                Assert.That(summary.TryGetProperty("confidence", out _), Is.False);
+                Assert.That(structured.GetProperty("count").GetInt32(), Is.EqualTo(1));
+                Assert.That(structured.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+                Assert.That(structured.GetProperty("hasMore").GetBoolean(), Is.False);
+            }
+        }
+
+        [Test]
+        public async Task GivenUnknownTag_WhenCallingGetSummariesByTag_ThenAnEmptyPageIsReturned()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            await AddMemoryAsync(mcpClient, "Content.", "Summary.", ["preferences"]);
+
+            CallToolResult result = await mcpClient.CallToolAsync(
+                "memory_get_summaries_by_tag",
+                new Dictionary<string, object?> { ["tag"] = "unknown" });
+            JsonElement structured = result.StructuredContent!.Value;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.IsError, Is.Not.True);
+                Assert.That(structured.GetProperty("summaries").GetArrayLength(), Is.Zero);
+                Assert.That(structured.GetProperty("count").GetInt32(), Is.Zero);
+                Assert.That(structured.GetProperty("totalCount").GetInt32(), Is.Zero);
+                Assert.That(structured.GetProperty("totalPages").GetInt32(), Is.Zero);
+                Assert.That(structured.GetProperty("hasMore").GetBoolean(), Is.False);
+            }
+        }
+
+        [Test]
+        public async Task GivenTheSameTag_WhenCallingMcpAndRest_ThenEquivalentRecordsAreReturned()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+            string identifier = await AddMemoryAsync(
+                mcpClient,
+                "Equivalent content.",
+                "Equivalent summary.",
+                ["preferences"]);
+
+            CallToolResult mcpResult = await mcpClient.CallToolAsync(
+                "memory_get_by_tag",
+                new Dictionary<string, object?> { ["tag"] = "preferences" });
+            JsonElement mcpMemory = mcpResult.StructuredContent!.Value.GetProperty("memories")[0];
+
+            using HttpRequestMessage request = CreateAuthenticatedRequest(
+                HttpMethod.Get,
+                "/Memories/by-tag/preferences");
+            using HttpResponseMessage restResponse = await client.SendAsync(request);
+            using JsonDocument restDocument = JsonDocument.Parse(await restResponse.Content.ReadAsStringAsync());
+            JsonElement restMemory = restDocument.RootElement.GetProperty("content").GetProperty("memories")[0];
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(mcpResult.IsError, Is.Not.True);
+                Assert.That(restResponse.IsSuccessStatusCode, Is.True);
+                Assert.That(mcpMemory.GetProperty("id").GetString(), Is.EqualTo(identifier));
+                Assert.That(mcpMemory.GetProperty("id").GetString(), Is.EqualTo(restMemory.GetProperty("id").GetString()));
+                Assert.That(mcpMemory.GetProperty("content").GetString(), Is.EqualTo(restMemory.GetProperty("content").GetString()));
+                Assert.That(mcpMemory.GetProperty("summary").GetString(), Is.EqualTo(restMemory.GetProperty("summary").GetString()));
+                Assert.That(
+                    mcpMemory.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()),
+                    Is.EqualTo(restMemory.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString())));
+            }
         }
 
         private static IEnumerable<IEnumerable<string>> InvalidIdCollections =>

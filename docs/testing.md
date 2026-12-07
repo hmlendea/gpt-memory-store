@@ -32,11 +32,12 @@ GptMemoryStore.UnitTests/
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
-│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary and tag validation, pagination, summary and tag retrieval, serialisation contract
+│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary and tag validation, pagination, summary, tag and tag-filtered retrieval, serialisation contract
 └── Service/
     ├── MemoryPaginationTests.cs       # Service page budgets and metadata
     ├── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation and operation logging
-    └── MemorySummaryRetrievalTests.cs # Summary projection, budget paging and legacy records
+    ├── MemorySummaryRetrievalTests.cs # Summary projection, budget paging and legacy records
+    └── MemoryTagRetrievalTests.cs     # Tag-filtered full and summary retrieval
 ```
 
 ### Test Patterns
@@ -89,6 +90,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Get(ids)** | Request-order results, duplicate and case-insensitive de-duplication, missing IDs, blank and empty validation, configured identifier limit, response-budget omissions, failure logging and bounded count logging |
 | **Get()** | Count correct, each memory mapped, empty collection, unpaged call still returns every memory, exception rethrow |
 | **GetTags** | Distinct ordinal tag discovery, legacy empty tags, budget and page-size grouping, continuation metadata, repository failure logging and bounded count/page metadata logging |
+| **GetByTag / GetSummariesByTag** | Exact-token matching, normalisation, substring exclusion, canonical ordering, pagination totals, summary-only projection, legacy empty tags and bounded tag/count logging |
 | **Update** | Repository Update called with correct data, SaveChanges called, CreatedDateTime preserved, UpdatedTimestamp set, exception rethrow on Update, exception rethrow on Get during update |
 | **Delete** | Repository Remove called with correct ID, SaveChanges called, exception rethrow on Remove, exception rethrow on SaveChanges after Remove |
 
@@ -156,6 +158,16 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Validation** | Page or page size zero rejected, page size above the configured maximum rejected |
 | **Metadata** | Page, page size and total count logged without content values |
 
+#### MemoryTagRetrievalTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Matching** | Full records match exact tags, multiple tags, case-insensitive and trimmed inputs; substrings do not match |
+| **Paging** | Unknown tags return zero totals, tagged records use canonical ordering and preserve page totals |
+| **Summaries** | Summary retrieval projects only summary fields and retains tags |
+| **Validation** | Invalid tags and pagination values are rejected; legacy records without tags never match |
+| **Logging** | Tag, page, page size and bounded match count are logged without memory contents |
+
 #### LimitsSettingsTests.cs
 
 | Category | Tests |
@@ -171,6 +183,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Read tools** | Empty collection page and zero totals, service page order and count preservation, per-field mapping including summary, summary on collection items, service failure identity |
 | **Summary tool** | Default and explicit pagination, per-field summary mapping, legacy empty summary, first budget-safe page with `hasMore`/`nextPage`, concatenated pages within the response budget, serialisation contract with no `content`/`source`/`confidence`, page and page-size validation before the service call, retrieval failure identity |
 | **Tag tool** | Distinct sorted tag discovery with metadata, first budget-safe page with `hasMore`/`nextPage`, camel-case tags contract (`tags`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`), page and page-size validation before the service call |
+| **Tag-filtered tools** | Full records by exact tag with every field, empty page for an unknown tag, malformed-tag rejection before the service call, mixed-case and surrounding-whitespace normalisation, exact-token matching without substring false positives, omitted pagination defaults, explicit pagination metadata, page and custom page-size rejection, summaries by tag with `tags` and without `content`/`source`/`confidence`, empty summary page, and both camel-case collection contracts |
 | **Paging** | Omitted pagination maps the first budget-safe page and metadata, `hasMore`/`nextPage` on continuation pages, last page has `nextPage = null`, default and custom maximum page size rejected before the service call, a seeded 49-record collection serialises within the response budget, concatenated pages return every record exactly once |
 | **Batch tool** | Request-order results, comma-separated splitting and trimming, duplicate collapsing, missing identifiers alongside found records, empty/blank and over-limit identifier validation before the service call, response-budget omissions, camel-case batch contract (`memories`, `count`, `missingIds`, `omittedIds`) |
 | **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, tag normalisation and replacement, omitted tags, default and custom tag count/length validation, confidence and identifier validation |
@@ -213,7 +226,7 @@ GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
-├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, tags, batch retrieval and structured content
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, tags, tag-filtered retrieval, batch retrieval and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
@@ -228,7 +241,7 @@ GptMemoryStore.IntegrationTests/
 ├── MemoriesSummariesIntegrationTests.cs    # Summary endpoint shape, routing and validation
 ├── MemoriesSummariesBudgetIntegrationTests.cs # Summary page budget and response size
 ├── MemoriesSummariesOrderingIntegrationTests.cs # Summary ordering across pages
-├── MemoriesTagIntegrationTests.cs          # Tag endpoint discovery, paging and budget
+├── MemoriesTagIntegrationTests.cs          # Tag discovery, tag-filtered retrieval, paging and budget
 ├── MemoriesLegacyTagIntegrationTests.cs    # Legacy tag normalisation
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
@@ -386,6 +399,24 @@ public void TearDown()
 | `GivenNoAuthorisationHeader_WhenGettingTags_ThenServerErrorIsReturned` | Tag retrieval keeps API-key authorisation |
 | `GivenTagsResponse_WhenSerialising_ThenItStaysWithinTheResponseBudget` | Every serialised tag page stays within the response budget |
 
+#### Tag-filtered retrieval (GET /Memories/by-tag/{tag}, GET /Memories/summaries/by-tag/{tag})
+
+| Test | Description |
+|------|-------------|
+| `GivenTaggedMemory_WhenGettingByTag_ThenFullMemoryIsReturned` | Exact tag returns a complete memory page |
+| `GivenUnknownTag_WhenGettingByTag_ThenEmptyPageWithStatusOkIsReturned` | Unknown tag returns 200 with zero totals |
+| `GivenMalformedTag_WhenGettingByTag_ThenBadRequestIsReturned` | Invalid route tags return 400 |
+| `GivenInvalidPagination_WhenGettingByTag_ThenBadRequestIsReturned` | Invalid pagination returns 400 on both filtered endpoints |
+| `GivenUrlEncodedTag_WhenGettingByTag_ThenMatchingSucceeds` | Encoded punctuation in a tag is decoded and matched |
+| `GivenManyTaggedMemories_WhenGettingByTagWithPagination_ThenMetadataIncludingHasMoreAndNextPageIsCorrect` | Filtered full-memory pages preserve metadata and continuation |
+| `GivenLastTagPage_WhenGettingByTag_ThenContinuationEnds` | Final filtered page ends continuation |
+| `GivenTaggedMemories_WhenGettingByTag_ThenTheSerialisedResponseStaysWithinTheBudget` | Every filtered full-memory page stays within the response budget |
+| `GivenTaggedMemories_WhenGettingSummariesByTag_ThenNoContentFieldIsPresent` | Filtered summaries expose tags but no full-memory fields |
+| `GivenNoMatches_WhenGettingSummariesByTag_ThenEmptyPageWithStatusOkIsReturned` | No summary matches return 200 with zero totals |
+| `GivenTagRouteSegment_WhenRequesting_ThenLiteralRouteWinsOverByIdRoute` | Literal filtered routes are selected instead of the ID action |
+| `GivenNoAuthorisationHeader_WhenGettingByTag_ThenServerErrorIsReturned` | Both filtered endpoints preserve API-key authorisation |
+| `GivenSubstringTag_WhenGettingByTag_ThenNoFalsePositiveIsReturned` | Exact token matching excludes substring tags |
+
 #### Summary retrieval (GET /Memories/summaries)
 
 | Test | Description |
@@ -498,6 +529,17 @@ public void TearDown()
 | `GivenManyTags_WhenCallingGetTags_ThenTheFirstBudgetSafePageIsReturnedWithHasMoreAndNextPage` | Tag pages obey the character budget and expose continuation metadata |
 | `GivenEveryTagPage_WhenCallingGetTags_ThenEveryTagAppearsOnceAndTheResponseStaysWithinTheBudget` | Following `nextPage` returns every tag exactly once within the response budget |
 | `GivenPageSizeAboveConfiguredMaximum_WhenCallingGetTags_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingTagRetrievalSchemas_ThenTagIsRequiredAndPaginationIsOptional` | `memory_get_by_tag` and `memory_get_summaries_by_tag` expose a required `tag` and optional nullable `page`/`pageSize` |
+| `GivenTaggedMemory_WhenCallingGetByTag_ThenFullMemoryIsReturned` | Exact-tag retrieval returns the complete record with pagination metadata |
+| `GivenUnknownTag_WhenCallingGetByTag_ThenAnEmptyPageIsReturned` | An unknown tag returns an empty page with zero totals and no error |
+| `GivenMalformedTag_WhenCallingGetByTag_ThenTheToolFails` | Malformed tags produce a tool error without reaching the service |
+| `GivenMixedCaseTag_WhenCallingGetByTag_ThenMatchingIsCaseInsensitive` | Tags are trimmed and lower-cased before matching |
+| `GivenSubstringTag_WhenCallingGetByTag_ThenNoFalsePositiveIsReturned` | `work` does not match `workshop` |
+| `GivenOmittedPagination_WhenCallingGetByTag_ThenDefaultsAreUsed` | Omitted pagination uses the configured defaults |
+| `GivenManyTaggedMemories_WhenCallingGetByTag_ThenThePageStaysWithinTheResponseBudget` | Tag-filtered pages stay within the response character budget |
+| `GivenTaggedMemories_WhenCallingGetSummariesByTag_ThenSummariesExposeTagsAndNoContent` | Summaries by tag expose `tags` and never `content`, `source` or `confidence` |
+| `GivenUnknownTag_WhenCallingGetSummariesByTag_ThenAnEmptyPageIsReturned` | An unknown tag returns an empty summary page with zero totals |
+| `GivenTheSameTag_WhenCallingMcpAndRest_ThenEquivalentRecordsAreReturned` | MCP and REST tag-filtered results are equivalent for the same input |
 | `GivenAnAuthenticatedProtocolClient_WhenInspectingGetManySchema_ThenIdsIsARequiredArray` | `memory_get_many` exposes a required `ids` array in its schema |
 | `GivenAnAuthenticatedProtocolClient_WhenInspectingGetManyAnnotations_ThenItIsReadOnlyAndIdempotent` | `memory_get_many` is read-only and idempotent |
 | `GivenKnownIds_WhenCallingGetMany_ThenMemoriesAreReturnedInRequestOrder` | Requested records are returned in request order with count and identifier collections |

@@ -142,6 +142,84 @@ namespace GptMemoryStore.Api.Controllers
                 Authorisation);
         }
 
+        [HttpGet("by-tag/{tag}")]
+        public ActionResult GetByTag(
+            [FromRoute(Name = "tag")] string tag,
+            [FromQuery] GetMemoriesRequest request)
+        {
+            int page = 1;
+            if (request.Page is not null)
+            {
+                page = request.Page.Value;
+            }
+
+            int pageSize = memoryLimits.DefaultPageSize;
+            if (request.PageSize is not null)
+            {
+                pageSize = request.PageSize.Value;
+            }
+
+            if (pageSize < 1 || pageSize > memoryLimits.MaxPageSize)
+            {
+                return new BadRequestObjectResult(
+                    $"The page size must be between 1 and {memoryLimits.MaxPageSize}.");
+            }
+
+            try
+            {
+                MemoryTagNormalizer.NormaliseTag(tag, memoryLimits);
+            }
+            catch (ArgumentException exception)
+            {
+                return new BadRequestObjectResult(exception.Message);
+            }
+
+            return ProcessRequest(
+                request,
+                () => new NuciApiContentResponse<GetMemoriesResponse>(
+                    new GetMemoriesResponse(service.GetByTag(tag, page, pageSize))),
+                Authorisation);
+        }
+
+        [HttpGet("summaries/by-tag/{tag}")]
+        public ActionResult GetSummariesByTag(
+            [FromRoute(Name = "tag")] string tag,
+            [FromQuery] GetMemorySummariesRequest request)
+        {
+            int page = 1;
+            if (request.Page is not null)
+            {
+                page = request.Page.Value;
+            }
+
+            int pageSize = memoryLimits.DefaultPageSize;
+            if (request.PageSize is not null)
+            {
+                pageSize = request.PageSize.Value;
+            }
+
+            if (pageSize < 1 || pageSize > memoryLimits.MaxPageSize)
+            {
+                return new BadRequestObjectResult(
+                    $"The page size must be between 1 and {memoryLimits.MaxPageSize}.");
+            }
+
+            try
+            {
+                MemoryTagNormalizer.NormaliseTag(tag, memoryLimits);
+            }
+            catch (ArgumentException exception)
+            {
+                return new BadRequestObjectResult(exception.Message);
+            }
+
+            return ProcessRequest(
+                request,
+                () => new NuciApiContentResponse<GetMemorySummariesResponse>(
+                    new GetMemorySummariesResponse(service.GetSummariesByTag(tag, page, pageSize))),
+                Authorisation);
+        }
+
         [HttpGet("batch")]
         public ActionResult GetBatch([FromQuery(Name = "ids")] IEnumerable<string> ids)
         {

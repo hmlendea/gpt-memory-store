@@ -194,6 +194,57 @@ record contains only `id`, `createdDateTime`, `updatedDateTime`, `summary` and `
 
 ---
 
+### Get Memories by Tag
+
+Retrieves one budget-safe page of full memory records carrying an exact tag token. The tag is trimmed
+and lower-cased before matching; tag matching is case-insensitive and does not match substrings.
+
+**Request**
+```
+GET /Memories/by-tag/profile?page=1&pageSize=50
+Authorization: Bearer <api-key>
+```
+
+The `tag` route segment must satisfy the normal tag format (`^[a-z0-9][a-z0-9._-]*$`) after
+trimming and lower-casing. The optional pagination parameters follow `GET /Memories`: `page` defaults
+to `1`, `pageSize` defaults to `limitsSettings.defaultPageSize` and cannot exceed
+`limitsSettings.maxPageSize`. A well-formed tag with no matches returns `200` with an empty page.
+
+The response uses the same `memories` collection shape and pagination metadata as `GET /Memories`.
+Its records contain complete memory fields, including `summary` and `tags`. The page uses
+`limitsSettings.maxFullMemoryPageCharacters` and canonical revision ordering.
+
+**Error Responses**
+- 400 Bad Request: malformed tag or invalid pagination
+- 500 Internal Server Error: authentication failure, repository errors, or unhandled exceptions
+
+---
+
+### Get Memory Summaries by Tag
+
+Retrieves one budget-safe page of summary projections carrying an exact tag token. The tag is trimmed
+and lower-cased before matching; tag matching is case-insensitive and does not match substrings.
+
+**Request**
+```
+GET /Memories/summaries/by-tag/profile?page=1&pageSize=50
+Authorization: Bearer <api-key>
+```
+
+The route tag and pagination parameters follow `GET /Memories/by-tag/{tag}`. A well-formed tag with no
+matches returns `200` with an empty page.
+
+The response uses the same `summaries` collection shape and pagination metadata as
+`GET /Memories/summaries`. Records contain only `id`, `createdDateTime`, `updatedDateTime`, `summary`
+and `tags`; `content`, `source` and `confidence` are never returned. The page uses
+`limitsSettings.maxSummaryPageCharacters` and canonical revision ordering.
+
+**Error Responses**
+- 400 Bad Request: malformed tag or invalid pagination
+- 500 Internal Server Error: authentication failure, repository errors, or unhandled exceptions
+
+---
+
 ### Get Tags
 
 Retrieves one budget-safe page of distinct tags across every stored memory. Tags are normalised
@@ -414,7 +465,7 @@ All endpoints use NuciAPI middleware for exception handling. Common error respon
 
 | Status Code | Condition |
 |-------------|-----------|
-| 400 Bad Request | Malformed JSON, content/summary/tags exceeding the configured write-time limit, or an invalid batch identifier list |
+| 400 Bad Request | Malformed JSON, content/summary/tags exceeding the configured write-time limit, an invalid batch identifier list, invalid pagination, or a malformed tag |
 | 415 Unsupported Media Type | Missing or incorrect Content-Type header |
 | 500 Internal Server Error | Authentication failure, repository errors, or unhandled exceptions |
 
@@ -453,10 +504,12 @@ No rate limiting is implemented by the application. Deployments should implement
 
 A literal first path segment after `/Memories` is routed to its dedicated action instead of
 `GET /Memories/{id}` because literal segments take precedence over route parameters. The
-`summaries`, `batch` and `tags` segments are reserved by `GET /Memories/summaries`,
-`GET /Memories/batch` and `GET /Memories/tags`, so none of them can be used as a memory identifier.
-Memory identifiers are GUIDs, so this reservation is not restrictive in practice. As further literal
-collection actions are added, their segments become reserved in the same way.
+`summaries`, `batch`, `tags` and `by-tag` segments are reserved by `GET /Memories/summaries`,
+`GET /Memories/batch`, `GET /Memories/tags` and `GET /Memories/by-tag/{tag}`, so none of them can be
+used as a memory identifier. `by-tag` and `summaries` also head the `GET /Memories/by-tag/{tag}` and
+`GET /Memories/summaries/by-tag/{tag}` actions. Memory identifiers are GUIDs, so this reservation is
+not restrictive in practice. As further literal collection actions are added, their segments become
+reserved in the same way.
 
 ## Pagination and Filtering
 
@@ -474,7 +527,9 @@ its totals. The character budgets keep collection responses below the configured
 `maxResponseCharacters` (default `24,000`), which avoids truncation by ChatGPT's response budget.
 
 Pagination is implemented in the service so direct callers and future collection endpoints use the
-same ordering and budget rules. Filtering endpoints are documented separately as they are added.
+same ordering and budget rules. Tag filtering reuses those rules: `GET /Memories/by-tag/{tag}` and
+`GET /Memories/summaries/by-tag/{tag}` page the matching records with the same metadata, budgets and
+originally requested `page` and `pageSize`.
 
 ## Legacy Summary Backfill
 

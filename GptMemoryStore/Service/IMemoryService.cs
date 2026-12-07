@@ -18,6 +18,13 @@ namespace GptMemoryStore.Service
 
         public PagedResult<GptMemorySummary> GetSummaries(int page, int pageSize);
 
+        public PagedResult<GptMemory> GetByTag(string tag, int page, int pageSize);
+
+        public PagedResult<GptMemorySummary> GetSummariesByTag(
+            string tag,
+            int page,
+            int pageSize);
+
         public PagedResult<string> GetTags(int page, int pageSize);
 
         public void Update(GptMemory memory);
