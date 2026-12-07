@@ -245,6 +245,66 @@ and `tags`; `content`, `source` and `confidence` are never returned. The page us
 
 ---
 
+### Search Memories
+
+Retrieves one budget-safe page of full memory records matching a regular-expression pattern. The
+pattern is matched case-insensitively against each record's `content`, `summary` and `tags`.
+
+**Request**
+```
+GET /Memories/search?pattern=^User&page=1&pageSize=50
+Authorization: Bearer <api-key>
+```
+
+`pattern` is required. It must not be blank, must not exceed
+`limitsSettings.maxSearchPatternLength` (default `256`) characters, and must be a valid .NET regular
+expression. Matching uses `RegexOptions.IgnoreCase | RegexOptions.CultureInvariant` and the
+`limitsSettings.searchTimeoutMilliseconds` match timeout (default `200` ms). URL-encode the pattern
+when it contains reserved characters, for example `%5EUser%20(prefers%7Clikes)`. A well-formed
+pattern with no matches returns `200` with an empty page; a pattern that cannot be evaluated within
+the timeout returns `400 Bad Request`.
+
+The optional pagination parameters follow `GET /Memories`: `page` defaults to `1`, `pageSize`
+defaults to `limitsSettings.defaultPageSize` and cannot exceed `limitsSettings.maxPageSize`. A page
+beyond the last page returns an empty collection with its totals preserved.
+
+The response uses the same `memories` collection shape and pagination metadata as `GET /Memories`.
+Its records contain complete memory fields, including `summary` and `tags`. The page uses
+`limitsSettings.maxFullMemoryPageCharacters` and canonical revision ordering. Matching is a full
+scan bounded by the match timeout.
+
+**Error Responses**
+- 400 Bad Request: missing, blank, over-length, invalid or timed-out pattern, or invalid pagination
+- 500 Internal Server Error: authentication failure, repository errors, or unhandled exceptions
+
+---
+
+### Search Memory Summaries
+
+Retrieves one budget-safe page of summary projections matching a regular-expression pattern. The
+pattern is matched case-insensitively against each record's `summary` and `tags`; record `content`
+is never inspected, so a content-only match is excluded.
+
+**Request**
+```
+GET /Memories/summaries/search?pattern=concise&page=1&pageSize=50
+Authorization: Bearer <api-key>
+```
+
+The pattern and pagination parameters follow `GET /Memories/search`. A well-formed pattern with no
+matches returns `200` with an empty page.
+
+The response uses the same `summaries` collection shape and pagination metadata as
+`GET /Memories/summaries`. Records contain only `id`, `createdDateTime`, `updatedDateTime`, `summary`
+and `tags`; `content`, `source` and `confidence` are never returned. The page uses
+`limitsSettings.maxSummaryPageCharacters` and canonical revision ordering.
+
+**Error Responses**
+- 400 Bad Request: missing, blank, over-length, invalid or timed-out pattern, or invalid pagination
+- 500 Internal Server Error: authentication failure, repository errors, or unhandled exceptions
+
+---
+
 ### Get Tags
 
 Retrieves one budget-safe page of distinct tags across every stored memory. Tags are normalised
@@ -465,7 +525,7 @@ All endpoints use NuciAPI middleware for exception handling. Common error respon
 
 | Status Code | Condition |
 |-------------|-----------|
-| 400 Bad Request | Malformed JSON, content/summary/tags exceeding the configured write-time limit, an invalid batch identifier list, invalid pagination, or a malformed tag |
+| 400 Bad Request | Malformed JSON, content/summary/tags exceeding the configured write-time limit, an invalid batch identifier list, invalid pagination, a malformed tag, or a missing, blank, over-length, invalid or timed-out search pattern |
 | 415 Unsupported Media Type | Missing or incorrect Content-Type header |
 | 500 Internal Server Error | Authentication failure, repository errors, or unhandled exceptions |
 
@@ -504,12 +564,13 @@ No rate limiting is implemented by the application. Deployments should implement
 
 A literal first path segment after `/Memories` is routed to its dedicated action instead of
 `GET /Memories/{id}` because literal segments take precedence over route parameters. The
-`summaries`, `batch`, `tags` and `by-tag` segments are reserved by `GET /Memories/summaries`,
-`GET /Memories/batch`, `GET /Memories/tags` and `GET /Memories/by-tag/{tag}`, so none of them can be
-used as a memory identifier. `by-tag` and `summaries` also head the `GET /Memories/by-tag/{tag}` and
-`GET /Memories/summaries/by-tag/{tag}` actions. Memory identifiers are GUIDs, so this reservation is
-not restrictive in practice. As further literal collection actions are added, their segments become
-reserved in the same way.
+`summaries`, `batch`, `tags`, `by-tag` and `search` segments are reserved by `GET /Memories/summaries`,
+`GET /Memories/batch`, `GET /Memories/tags`, `GET /Memories/by-tag/{tag}` and
+`GET /Memories/search`, so none of them can be used as a memory identifier. `by-tag`, `summaries`
+and `search` also head the `GET /Memories/by-tag/{tag}`, `GET /Memories/summaries/by-tag/{tag}`,
+`GET /Memories/summaries/search` and `GET /Memories/search` actions. Memory identifiers are GUIDs, so
+this reservation is not restrictive in practice. As further literal collection actions are added,
+their segments become reserved in the same way.
 
 ## Pagination and Filtering
 
@@ -528,7 +589,15 @@ its totals. The character budgets keep collection responses below the configured
 
 Pagination is implemented in the service so direct callers and future collection endpoints use the
 same ordering and budget rules. Tag filtering reuses those rules: `GET /Memories/by-tag/{tag}` and
-`GET /Memories/summaries/by-tag/{tag}` page the matching records with the same metadata, budgets and
+`GET /Memories/summaries/by-tag/{tag}` page
+
+Regular-expression search reuses those rules too: `GET /Memories/search` and
+`GET /Memories/summaries/search` match with case-insensitive, culture-invariant semantics and the
+configurable `searchTimeoutMilliseconds` (default `200` ms), bound the pattern by
+`maxSearchPatternLength` (default `256`), and page the matching records with the full-memory and
+summary budgets respectively. Full search matches content, summary or tags; summary search matches
+only summary and tags. Matching is a full scan of the store and is bounded by the match timeout, not
+by an index. the matching records with the same metadata, budgets and
 originally requested `page` and `pageSize`.
 
 ## Legacy Summary Backfill

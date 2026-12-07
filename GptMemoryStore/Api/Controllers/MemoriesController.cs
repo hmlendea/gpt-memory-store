@@ -12,6 +12,7 @@ using GptMemoryStore.Api.Requests;
 using GptMemoryStore.Api.Responses;
 using GptMemoryStore.Configuration;
 using GptMemoryStore.Service;
+using GptMemoryStore.Service.Models;
 
 namespace GptMemoryStore.Api.Controllers
 {
@@ -240,6 +241,94 @@ namespace GptMemoryStore.Api.Controllers
                 request,
                 () => new NuciApiContentResponse<GetMemoriesBatchResponse>(
                     new GetMemoriesBatchResponse(service.Get(request.Ids))),
+                Authorisation);
+        }
+
+        [HttpGet("search")]
+        public ActionResult Search([FromQuery] SearchMemoriesRequest request)
+        {
+            string pattern = string.Empty;
+            if (request.Pattern is not null)
+            {
+                pattern = request.Pattern;
+            }
+
+            int page = 1;
+            if (request.Page is not null)
+            {
+                page = request.Page.Value;
+            }
+
+            int pageSize = memoryLimits.DefaultPageSize;
+            if (request.PageSize is not null)
+            {
+                pageSize = request.PageSize.Value;
+            }
+
+            if (pageSize < 1 || pageSize > memoryLimits.MaxPageSize)
+            {
+                return new BadRequestObjectResult(
+                    $"The page size must be between 1 and {memoryLimits.MaxPageSize}.");
+            }
+
+            PagedResult<GptMemory> result;
+            try
+            {
+                result = service.Search(pattern, page, pageSize);
+            }
+            catch (ArgumentException exception)
+            {
+                return new BadRequestObjectResult(exception.Message);
+            }
+
+            return ProcessRequest(
+                request,
+                () => new NuciApiContentResponse<GetMemoriesResponse>(
+                    new GetMemoriesResponse(result)),
+                Authorisation);
+        }
+
+        [HttpGet("summaries/search")]
+        public ActionResult SearchSummaries([FromQuery] SearchMemorySummariesRequest request)
+        {
+            string pattern = string.Empty;
+            if (request.Pattern is not null)
+            {
+                pattern = request.Pattern;
+            }
+
+            int page = 1;
+            if (request.Page is not null)
+            {
+                page = request.Page.Value;
+            }
+
+            int pageSize = memoryLimits.DefaultPageSize;
+            if (request.PageSize is not null)
+            {
+                pageSize = request.PageSize.Value;
+            }
+
+            if (pageSize < 1 || pageSize > memoryLimits.MaxPageSize)
+            {
+                return new BadRequestObjectResult(
+                    $"The page size must be between 1 and {memoryLimits.MaxPageSize}.");
+            }
+
+            PagedResult<GptMemorySummary> result;
+            try
+            {
+                result = service.SearchSummaries(pattern, page, pageSize);
+            }
+            catch (ArgumentException exception)
+            {
+                return new BadRequestObjectResult(exception.Message);
+            }
+
+            return ProcessRequest(
+                request,
+                () => new NuciApiContentResponse<GetMemorySummariesResponse>(
+                    new GetMemorySummariesResponse(result)),
                 Authorisation);
         }
 

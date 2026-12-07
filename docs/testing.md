@@ -21,6 +21,7 @@ GptMemoryStore.UnitTests/
 │   ├── Requests/
 │   │   ├── CreateMemoryRequestTests.cs  # Dynamic request length and tag validation guard
 │   │   ├── GetMemoriesBatchRequestTests.cs # Batch identifier splitting, trimming and validation
+│   │   ├── SearchMemoriesRequestTests.cs # Search pattern validation for full and summary search
 │   │   └── UpdateMemoryRequestTests.cs # Update tag validation
 │   └── Responses/
 │       ├── GetMemoryResponseTests.cs      # Single memory response DTO, including tags
@@ -143,6 +144,12 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Constructor** | Batch result maps `count`, memories, `missingIds` and `omittedIds` |
 
+#### SearchMemoriesRequestTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Validation** | Valid, invalid, missing, blank and over-length (default and custom) patterns validated for both full and summary search; no fixed length attribute is applied |
+
 #### MemorySummaryRetrievalTests.cs
 
 | Category | Tests |
@@ -254,6 +261,8 @@ GptMemoryStore.IntegrationTests/
 ├── MemoriesSummariesBudgetIntegrationTests.cs # Summary page budget and response size
 ├── MemoriesSummariesOrderingIntegrationTests.cs # Summary ordering across pages
 ├── MemoriesTagIntegrationTests.cs          # Tag discovery, tag-filtered retrieval, paging and budget
+├── MemoriesSearchIntegrationTests.cs       # Regex search over content, summary and tags, pagination and validation
+├── MemoriesSearchLimitsIntegrationTests.cs # Custom search pattern length and match timeout
 ├── MemoriesLegacyTagIntegrationTests.cs    # Legacy tag normalisation
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
@@ -428,6 +437,29 @@ public void TearDown()
 | `GivenTagRouteSegment_WhenRequesting_ThenLiteralRouteWinsOverByIdRoute` | Literal filtered routes are selected instead of the ID action |
 | `GivenNoAuthorisationHeader_WhenGettingByTag_ThenServerErrorIsReturned` | Both filtered endpoints preserve API-key authorisation |
 | `GivenSubstringTag_WhenGettingByTag_ThenNoFalsePositiveIsReturned` | Exact token matching excludes substring tags |
+
+#### Regex search (GET /Memories/search, GET /Memories/summaries/search)
+
+| Test | Description |
+|------|-------------|
+| `GivenContentMatch_WhenSearching_ThenMemoryIsReturned` | Full search matches content |
+| `GivenSummaryMatch_WhenSearching_ThenMemoryIsReturned` | Full search matches summary |
+| `GivenTagMatch_WhenSearching_ThenMemoryIsReturned` | Full search matches tags |
+| `GivenUrlEncodedPattern_WhenSearching_ThenPatternIsDecodedAndApplied` | Percent-encoded patterns are decoded before matching |
+| `GivenInvalidRegex_WhenSearching_ThenBadRequestIsReturned` | Invalid syntax returns 400 on both search endpoints |
+| `GivenMissingOrWhitespacePattern_WhenSearching_ThenBadRequestIsReturned` | Missing and blank patterns return 400 on both search endpoints |
+| `GivenPatternAboveConfiguredMaximumLength_WhenSearching_ThenBadRequestIsReturned` | Default `maxSearchPatternLength` exceeded returns 400 |
+| `GivenCatastrophicPattern_WhenSearching_ThenBadRequestIsReturnedWithinTheTimeoutBudget` | Catastrophic backtracking returns 400 under the configured timeout |
+| `GivenManyMatches_WhenSearchingWithPagination_ThenMetadataAndOrderingAreCorrect` | Search pages preserve metadata and continuation |
+| `GivenEverySearchPage_WhenSerialising_ThenTheResponseStaysWithinTheBudget` | Every serialised search page stays within the response budget |
+| `GivenContentOnlyMatch_WhenSearchingSummaries_ThenNoResultIsReturned` | Summary search never inspects content |
+| `GivenSummaryOrTagMatch_WhenSearchingSummaries_ThenMatchingSummariesAreReturned` | Summary search matches summary or tags and returns summary records without content |
+| `GivenNoMatches_WhenSearching_ThenEmptyPageWithStatusOkIsReturned` | No matches return 200 with zero totals on both endpoints |
+| `GivenLiteralSearchSegment_WhenRequesting_ThenSearchActionIsSelected` | Literal `search` route is selected instead of the ID action |
+| `GivenNoAuthorisationHeader_WhenSearching_ThenServerErrorIsReturned` | Both search endpoints preserve API-key authorisation |
+| `GivenPatternWithinACustomMaximumLength_WhenSearching_ThenSuccessIsReturned` | A lowered `maxSearchPatternLength` accepts patterns within it |
+| `GivenPatternAboveACustomMaximumLength_WhenSearching_ThenBadRequestIsReturned` | A lowered `maxSearchPatternLength` rejects longer patterns |
+| `GivenCustomSearchTimeoutInConfiguration_WhenSearchingACatastrophicPattern_ThenTheConfiguredBudgetApplies` | A lowered `searchTimeoutMilliseconds` still rejects catastrophic patterns |
 
 #### Summary retrieval (GET /Memories/summaries)
 
