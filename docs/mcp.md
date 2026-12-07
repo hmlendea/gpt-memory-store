@@ -58,11 +58,11 @@ All tools return structured content. Read tools are idempotent; update and delet
 | `memory_get` | Read | Yes | `id` | Single memory record |
 | `memory_get_many` | Read | Yes | `ids` | Several full records by identifier, in request order, with `count`, `missingIds` and `omittedIds` |
 | `memory_get_summaries` | Read | Yes | optional `page`, optional `pageSize` | One budget-safe page of summaries without content, ordered by updated then created timestamp descending, with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage` |
-| `memory_add` | Write | No | `content`, `source`, `confidence`, optional `summary` | Created record including generated `id` |
-| `memory_update` | Write | Yes | `id`, `content`, `source`, `confidence`, optional `summary` | Updated record; creation timestamp preserved |
+| `memory_add` | Write | No | `content`, `source`, `confidence`, optional `summary`, optional `tags` | Created record including generated `id` |
+| `memory_update` | Write | Yes | `id`, `content`, `source`, `confidence`, optional `summary`, optional `tags` | Updated record; creation timestamp preserved |
 | `memory_delete` | Write | Yes | `id` | Confirmation with `id` and `deleted` |
 
-`summary` is optional on the write tools. Omitting it, or passing `null`, stores an empty summary; passing a replacement summary on `memory_update` replaces the stored value.
+`summary` and `tags` are optional on the write tools. Omitting either, or passing `null`, stores an empty value; tags are trimmed, lower-cased, de-duplicated and validated against the configured count and length limits. Passing tags on `memory_update` replaces the complete stored tag set.
 
 `memory_get_all` is paged rather than unbounded. `page` defaults to `1`, and `pageSize` defaults to `limitsSettings.defaultPageSize` (`50`) and must not exceed `limitsSettings.maxPageSize` (`200`). The character budget (`limitsSettings.maxFullMemoryPageCharacters`, default `21000`) normally stops a page before the record count does, so a single call never returns the whole collection when it exceeds `limitsSettings.maxResponseCharacters` (default `24000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete collection.
 
@@ -81,6 +81,7 @@ All tools return structured content. Read tools are idempotent; update and delet
       "updatedDateTime": null,
       "content": "Solaire of Astora enjoys Dark Souls.",
       "summary": "Solaire enjoys Dark Souls.",
+      "tags": ["preferences"],
       "source": "An explicit user request.",
       "confidence": 0.613
     }
@@ -122,7 +123,8 @@ All tools return structured content. Read tools are idempotent; update and delet
       "id": "0d7d6955-c4b4-497e-b043-d0c83863f182",
       "createdDateTime": "2012-09-05T10:30:00.0000000+00:00",
       "updatedDateTime": null,
-      "summary": "Solaire enjoys Dark Souls."
+      "summary": "Solaire enjoys Dark Souls.",
+      "tags": ["preferences"]
     }
   ],
   "count": 1,
@@ -166,7 +168,7 @@ As with the collection result, `count` reports the summaries in this response an
 
 - `confidence` must be between `0` and `1`.
 - `id` must be non-blank where required.
-- `content` and `summary` must not exceed the configured limits; the tools reject over-limit values before any service call.
+- `content` and `summary` must not exceed the configured limits; tags must satisfy the configured count and length limits and the URL-safe tag format. The tools reject over-limit values before any service call.
 - `ids` on `memory_get_many` must contain at least one non-blank identifier and must not exceed the configured identifier limit after de-duplication.
 - All limits come from the `limitsSettings` configuration section, are validated at startup, and require a restart to change. The defaults are `maxContentLength` = `20000`, `maxSummaryLength` = `512` and `maxBatchIdentifiers` = `100`.
 - Validation errors surface as protocol errors and never trigger service calls.

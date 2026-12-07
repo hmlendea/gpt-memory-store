@@ -104,18 +104,21 @@ namespace GptMemoryStore.Mcp
             [Description("The origin or rationale for the memory.")] string source,
             [Description("Confidence in the memory, from 0 to 1.")] decimal confidence,
             [FromServices] IMemoryService service,
-            [Description("An optional concise summary of the content, limited by the configured summary length (512 characters by default). Omit it to store an empty summary.")] string? summary = null)
+            [Description("An optional concise summary of the content, limited by the configured summary length (512 characters by default). Omit it to store an empty summary.")] string? summary = null,
+            [Description("Optional tags. Tags are trimmed, lower-cased, de-duplicated and limited by the configured tag rules.")] IEnumerable<string>? tags = null)
         {
             string normalisedSummary = NormaliseSummary(summary);
 
             ValidateConfidence(confidence);
             MemoryValidation.ValidateContent(content, memoryLimits);
             MemoryValidation.ValidateSummary(normalisedSummary, memoryLimits);
+            IEnumerable<string> normalisedTags = MemoryTagNormalizer.Normalise(tags, memoryLimits);
 
             GptMemory memory = new()
             {
                 Content = content,
                 Summary = normalisedSummary,
+                Tags = normalisedTags,
                 Source = source,
                 Confidence = confidence
             };
@@ -138,7 +141,8 @@ namespace GptMemoryStore.Mcp
             [Description("The replacement origin or rationale.")] string source,
             [Description("Confidence in the memory, from 0 to 1.")] decimal confidence,
             [FromServices] IMemoryService service,
-            [Description("An optional concise summary of the content, limited by the configured summary length (512 characters by default). Omit it to store an empty summary.")] string? summary = null)
+            [Description("An optional concise summary of the content, limited by the configured summary length (512 characters by default). Omit it to store an empty summary.")] string? summary = null,
+            [Description("Optional replacement tags. Tags are trimmed, lower-cased, de-duplicated and limited by the configured tag rules.")] IEnumerable<string>? tags = null)
         {
             string normalisedSummary = NormaliseSummary(summary);
 
@@ -146,6 +150,7 @@ namespace GptMemoryStore.Mcp
             ValidateConfidence(confidence);
             MemoryValidation.ValidateContent(content, memoryLimits);
             MemoryValidation.ValidateSummary(normalisedSummary, memoryLimits);
+            IEnumerable<string> normalisedTags = MemoryTagNormalizer.Normalise(tags, memoryLimits);
 
             GptMemory memory = new()
             {
@@ -153,6 +158,7 @@ namespace GptMemoryStore.Mcp
                 UpdatedDateTime = DateTimeOffset.Now,
                 Content = content,
                 Summary = normalisedSummary,
+                Tags = normalisedTags,
                 Source = source,
                 Confidence = confidence
             };

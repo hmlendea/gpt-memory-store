@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace GptMemoryStore.Service.Models
 {
@@ -13,6 +14,8 @@ namespace GptMemoryStore.Service.Models
         public string Content { get; set; }
 
         public string Summary { get; set; } = string.Empty;
+
+        public IEnumerable<string> Tags { get; set; } = [];
 
         public string Source { get; set; }
 

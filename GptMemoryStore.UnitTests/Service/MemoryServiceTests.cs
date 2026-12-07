@@ -42,6 +42,7 @@ namespace GptMemoryStore.UnitTests.Service
         public void GivenValidMemory_WhenCreating_ThenRepositoryAddIsCalledWithCorrectData()
         {
             GptMemory memory = BuildTestMemory();
+            memory.Tags = ["Project"];
 
             service.Create(memory);
 
@@ -50,6 +51,8 @@ namespace GptMemoryStore.UnitTests.Service
                     Equals(dataObject.Id, memory.Id) &&
                     Equals(dataObject.Content, memory.Content) &&
                     Equals(dataObject.Summary, string.Empty) &&
+                    dataObject.Tags.Count == 1 &&
+                    dataObject.Tags[0] == "project" &&
                     Equals(dataObject.Source, memory.Source) &&
                     Equals(dataObject.Confidence, memory.Confidence) &&
                     Equals(dataObject.CreatedTimestamp, "2012-09-05T10:30:00.0000000+00:00") &&
@@ -98,6 +101,31 @@ namespace GptMemoryStore.UnitTests.Service
             GptMemory result = service.Get(dataObject.Id);
 
             Assert.That(result.Summary, Is.Empty);
+        }
+
+        [Test]
+        public void GivenLegacyDataObjectWithoutTags_WhenMappingToServiceModel_ThenTagsAreEmpty()
+        {
+            GptMemoryDataObject dataObject = BuildTestDataObject();
+            dataObject.Tags = null!;
+            repositoryMock.Setup(repository => repository.Get(dataObject.Id)).Returns(dataObject);
+
+            GptMemory result = service.Get(dataObject.Id);
+
+            Assert.That(result.Tags, Is.Empty);
+        }
+
+        [Test]
+        public void GivenNullTags_WhenCreating_ThenDataObjectTagsAreEmpty()
+        {
+            GptMemory memory = BuildTestMemory();
+            memory.Tags = null!;
+
+            service.Create(memory);
+
+            repositoryMock.Verify(
+                repository => repository.Add(It.Is<GptMemoryDataObject>(dataObject => dataObject.Tags.Count == 0)),
+                Times.Once);
         }
 
         [Test]
@@ -442,6 +470,7 @@ namespace GptMemoryStore.UnitTests.Service
                 Assert.That(result.Id, Is.EqualTo(dataObject.Id));
                 Assert.That(result.Content, Is.EqualTo(dataObject.Content));
                 Assert.That(result.Summary, Is.EqualTo(string.Empty));
+                Assert.That(result.Tags, Is.Empty);
                 Assert.That(result.Source, Is.EqualTo(dataObject.Source));
                 Assert.That(result.Confidence, Is.EqualTo(dataObject.Confidence));
                 Assert.That(
@@ -720,6 +749,25 @@ namespace GptMemoryStore.UnitTests.Service
             }
 
             Assert.That(wasThrown, Is.True);
+        }
+
+        [Test]
+        public void GivenTags_WhenCreating_ThenLogsContainTagCountButNotTagValues()
+        {
+            GptMemory memory = BuildTestMemory();
+            memory.Tags = ["preferences"];
+
+            service.Create(memory);
+
+            loggerMock.Verify(
+                logger => logger.Info(
+                    It.Is<Operation>(operation => operation.Name == nameof(GptMemoryStoreOperation.CreateMemory)),
+                    It.IsAny<OperationStatus>(),
+                    It.IsAny<IEnumerable<LogInfo>>(),
+                    It.Is<LogInfo[]>(logInfos =>
+                        logInfos.Any(logInfo => logInfo.Key.Name == nameof(GptMemoryStoreLogInfoKey.TagCount) && logInfo.Value == "1") &&
+                        logInfos.All(logInfo => logInfo.Value != "preferences"))),
+                Times.Once);
         }
 
         [Test]

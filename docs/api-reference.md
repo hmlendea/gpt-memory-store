@@ -50,6 +50,7 @@ Authorization: Bearer <api-key>
 |-------|------|----------|-------------|
 | content | string | Yes | Free-text memory content; maximum from `limitsSettings.maxContentLength` (default 20,000) |
 | summary | string | No | Optional summary; defaults to empty; maximum from `limitsSettings.maxSummaryLength` (default 512) |
+| tags | array | No | Optional tags; trimmed, lower-cased, de-duplicated and validated against the configured count and length limits |
 | source | string | Yes | Free-text source identifier |
 | confidence | decimal | Yes | Confidence value (0.0 to 1.0) |
 | id | string | No | Ignored if provided; server generates a new GUID |
@@ -181,7 +182,7 @@ out-of-range values return `400 Bad Request`.
 
 The page stops at `limitsSettings.maxSummaryPageCharacters` (default `9,000`) before the record
 count ceiling when necessary. Continue requesting `nextPage` while `hasMore` is `true`. A summary
-record contains only `id`, `createdDateTime`, `updatedDateTime` and `summary`; it never carries
+record contains only `id`, `createdDateTime`, `updatedDateTime`, `summary` and `tags`; it never carries
 `content`, `source` or `confidence`.
 
 **Error Responses**
@@ -351,7 +352,7 @@ All endpoints use NuciAPI middleware for exception handling. Common error respon
 
 | Status Code | Condition |
 |-------------|-----------|
-| 400 Bad Request | Malformed JSON, content/summary exceeding the configured write-time limit, or an invalid batch identifier list |
+| 400 Bad Request | Malformed JSON, content/summary/tags exceeding the configured write-time limit, or an invalid batch identifier list |
 | 415 Unsupported Media Type | Missing or incorrect Content-Type header |
 | 500 Internal Server Error | Authentication failure, repository errors, or unhandled exceptions |
 

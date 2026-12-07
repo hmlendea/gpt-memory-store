@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 using NuciAPI.Responses;
@@ -27,9 +28,12 @@ namespace GptMemoryStore.Api.Responses
         public string Summary { get; set; } = memory.Summary;
 
         [HmacOrder(6)]
-        public string Source { get; set; } = memory.Source;
+        public IEnumerable<string> Tags { get; set; } = memory.Tags;
 
         [HmacOrder(7)]
+        public string Source { get; set; } = memory.Source;
+
+        [HmacOrder(8)]
         public decimal Confidence { get; set; } = memory.Confidence;
     }
 }

@@ -38,6 +38,7 @@ namespace GptMemoryStore.Api.Controllers
             {
                 MemoryValidation.ValidateContent(request.Content, memoryLimits);
                 MemoryValidation.ValidateSummary(summary, memoryLimits);
+                MemoryTagNormalizer.Normalise(request.Tags, memoryLimits);
             }
             catch (ArgumentException exception)
             {
@@ -50,6 +51,7 @@ namespace GptMemoryStore.Api.Controllers
                 {
                     Content = request.Content,
                     Summary = summary,
+                    Tags = request.Tags,
                     Source = request.Source,
                     Confidence = request.Confidence
                 }),
@@ -156,6 +158,7 @@ namespace GptMemoryStore.Api.Controllers
             {
                 MemoryValidation.ValidateContent(request.Content, memoryLimits);
                 MemoryValidation.ValidateSummary(summary, memoryLimits);
+                MemoryTagNormalizer.Normalise(request.Tags, memoryLimits);
             }
             catch (ArgumentException exception)
             {
@@ -170,6 +173,7 @@ namespace GptMemoryStore.Api.Controllers
                     UpdatedDateTime = DateTimeOffset.Now,
                     Content = request.Content,
                     Summary = summary,
+                    Tags = request.Tags,
                     Source = request.Source,
                     Confidence = request.Confidence
                 }),

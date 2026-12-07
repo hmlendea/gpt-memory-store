@@ -54,7 +54,7 @@ GPT Memory Store is an ASP.NET Core REST API that persists shared memories for G
 - Retrieve memories ordered by their latest revision or creation time.
 - Retrieve budget-safe summary pages without returning memory content.
 - Retrieve multiple memories by identifier in a single request, reporting unknown identifiers separately from records withheld by the response budget.
-- Store an optional summary alongside each memory and expose it through both the REST API and the MCP tools.
+- Store an optional summary and normalized tags alongside each memory and expose them through both the REST API and the MCP tools.
 - Protect every memory endpoint with a shared API key.
 - Expose an optional OAuth-protected MCP endpoint for ChatGPT and other MCP clients.
 - Record structured lifecycle events for memory operations.
@@ -85,12 +85,12 @@ The API exposes the subsequent operations:
 
 | Method | Route | Request | Result |
 |--------|-------|---------|--------|
-| `POST` | `/Memories` | JSON body containing `content`, optional `summary`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp |
+| `POST` | `/Memories` | JSON body containing `content`, optional `summary` and `tags`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp; tags are trimmed, lower-cased and de-duplicated |
 | `GET` | `/Memories` | Optional `page` (default `1`) and `pageSize` (default `limitsSettings.defaultPageSize`, `50`) query parameters; `pageSize` must not exceed `limitsSettings.maxPageSize` (`200`) | Returns a page bounded by the character budget (`limitsSettings.maxFullMemoryPageCharacters`, default `21000`) with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; records are ordered by revision time, then creation time; invalid pagination returns `400 Bad Request` |
-| `GET` | `/Memories/summaries` | Optional `page` and `pageSize` query parameters using the collection defaults and limits | Returns a page bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`) containing only `id`, timestamps and `summary`; follow `nextPage` while `hasMore` is true |
+| `GET` | `/Memories/summaries` | Optional `page` and `pageSize` query parameters using the collection defaults and limits | Returns a page bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`) containing only `id`, timestamps, `summary` and `tags`; follow `nextPage` while `hasMore` is true |
 | `GET` | `/Memories/batch` | One or more `ids` query parameters, repeated or comma-separated | Returns the requested full memories in request order with `count`, `missingIds` and `omittedIds`; unknown identifiers are reported separately from records withheld by the response budget |
-| `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `summary`, `source`, and `confidence` |
-| `PUT` | `/Memories` | JSON body containing `id`, `content`, optional `summary`, `source`, and `confidence` | Preserves the creation timestamp and assigns the current revision time |
+| `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `summary`, `tags`, `source`, and `confidence` |
+| `PUT` | `/Memories` | JSON body containing `id`, `content`, optional `summary` and `tags`, `source`, and `confidence` | Preserves the creation timestamp and replaces the complete normalized tag set |
 | `DELETE` | `/Memories/{id}` | Memory identifier in the route | Deletes the corresponding record |
 
 Write operations return the standard NuciAPI success response. The `POST` request model accepts an `id` property, but the controller intentionally ignores it and generates a new identifier.

@@ -40,6 +40,7 @@ namespace GptMemoryStore.UnitTests.Service
             {
                 Assert.That(result.Id, Is.EqualTo(dataObject.Id));
                 Assert.That(result.Summary, Is.EqualTo(dataObject.Summary));
+                Assert.That(result.Tags, Is.Empty);
                 Assert.That(result.CreatedDateTime, Is.EqualTo(DateTimeOffset.Parse(dataObject.CreatedTimestamp, CultureInfo.InvariantCulture)));
                 Assert.That(result.UpdatedDateTime, Is.EqualTo(DateTimeOffset.Parse(dataObject.UpdatedTimestamp, CultureInfo.InvariantCulture)));
             }

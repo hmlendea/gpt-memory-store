@@ -43,6 +43,7 @@ public sealed class GptMemory
     public DateTimeOffset? UpdatedDateTime { get; set; }
     public string Content { get; set; }
     public string Summary { get; set; } = string.Empty;
+    public IEnumerable<string> Tags { get; set; } = [];
     public string Source { get; set; }
     public decimal Confidence { get; set; }
 }
@@ -57,6 +58,7 @@ public sealed class GptMemory
 | `UpdatedDateTime` | DateTimeOffset? | `null` | Last revision timestamp; null if never revised |
 | `Content` | string | Required (no default) | Free-text memory content |
 | `Summary` | string | `string.Empty` | Optional short summary; empty when not supplied |
+| `Tags` | `IEnumerable<string>` | `[]` | Optional normalized labels; empty when not supplied |
 | `Source` | string | Required (no default) | Free-text source identifier |
 | `Confidence` | decimal | Required (no default) | Confidence value, typically 0.0–1.0 |
 
@@ -67,7 +69,8 @@ public sealed class GptMemory
 3. `UpdatedDateTime` is `null` initially, set on each revision
 4. `Content`, `Summary`, `Source`, `Confidence` are mutable via update
 5. `Summary` is optional and defaults to `string.Empty`; it is never `null` in the domain model
-6. No validation on `Confidence` range (0.0–1.0 is convention only)
+6. `Tags` are optional, normalized to lowercase, trimmed, de-duplicated and validated against the configured count and length limits
+7. No validation on `Confidence` range (0.0–1.0 is convention only)
 
 ### JSON Representation (Response)
 
@@ -123,6 +126,7 @@ public sealed class GptMemoryDataObject : EntityBase
     public string UpdatedTimestamp { get; set; }
     public string Content { get; set; }
     public string Summary { get; set; }
+    public List<string> Tags { get; set; } = [];
     public string Source { get; set; }
     public decimal Confidence { get; set; }
 }
@@ -137,6 +141,7 @@ public sealed class GptMemoryDataObject : EntityBase
 | `UpdatedTimestamp` | string | Yes | ISO 8601 string or null |
 | `Content` | string | No | Same as domain |
 | `Summary` | string | No | Same as domain; legacy records may deserialise as `null` and are normalised to empty on read |
+| `Tags` | `List<string>` | No | Normalized tag array; legacy records may deserialise as `null` and are normalised to empty on read |
 | `Source` | string | No | Same as domain |
 | `Confidence` | decimal | No | Same as domain |
 

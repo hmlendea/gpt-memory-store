@@ -24,6 +24,7 @@ namespace GptMemoryStore.Service
         {
             MemoryValidation.ValidateContent(memory.Content, memoryLimits);
             MemoryValidation.ValidateSummary(memory.Summary, memoryLimits);
+            memory.Tags = MemoryTagNormalizer.Normalise(memory.Tags, memoryLimits);
 
             IEnumerable<LogInfo> logInfos =
             [
@@ -36,6 +37,7 @@ namespace GptMemoryStore.Service
                 logInfos,
                 new LogInfo(GptMemoryStoreLogInfoKey.ContentLength, GetLength(memory.Content)),
                 new LogInfo(GptMemoryStoreLogInfoKey.SummaryLength, GetLength(memory.Summary)),
+                new LogInfo(GptMemoryStoreLogInfoKey.TagCount, memory.Tags.Count()),
                 new LogInfo(GptMemoryStoreLogInfoKey.MaxContentLength, memoryLimits.MaxContentLength),
                 new LogInfo(GptMemoryStoreLogInfoKey.MaxSummaryLength, memoryLimits.MaxSummaryLength),
                 new LogInfo(GptMemoryStoreLogInfoKey.Source, memory.Source),
@@ -334,7 +336,8 @@ namespace GptMemoryStore.Service
                         Id = memory.Id,
                         CreatedDateTime = memory.CreatedDateTime,
                         UpdatedDateTime = memory.UpdatedDateTime,
-                        Summary = memory.Summary
+                        Summary = memory.Summary,
+                        Tags = memory.Tags.ToList()
                     });
                 PagedResult<GptMemorySummary> result = memorySummaryPageBudget.Create(summaries, page, pageSize);
 
@@ -363,6 +366,7 @@ namespace GptMemoryStore.Service
         {
             MemoryValidation.ValidateContent(memory.Content, memoryLimits);
             MemoryValidation.ValidateSummary(memory.Summary, memoryLimits);
+            memory.Tags = MemoryTagNormalizer.Normalise(memory.Tags, memoryLimits);
 
             IEnumerable<LogInfo> logInfos =
             [
@@ -375,6 +379,7 @@ namespace GptMemoryStore.Service
                 logInfos,
                 new LogInfo(GptMemoryStoreLogInfoKey.ContentLength, GetLength(memory.Content)),
                 new LogInfo(GptMemoryStoreLogInfoKey.SummaryLength, GetLength(memory.Summary)),
+                new LogInfo(GptMemoryStoreLogInfoKey.TagCount, memory.Tags.Count()),
                 new LogInfo(GptMemoryStoreLogInfoKey.MaxContentLength, memoryLimits.MaxContentLength),
                 new LogInfo(GptMemoryStoreLogInfoKey.MaxSummaryLength, memoryLimits.MaxSummaryLength),
                 new LogInfo(GptMemoryStoreLogInfoKey.Source, memory.Source),

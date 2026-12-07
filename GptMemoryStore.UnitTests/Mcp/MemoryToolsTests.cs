@@ -22,7 +22,7 @@ namespace GptMemoryStore.UnitTests.Mcp
         private static readonly JsonSerializerOptions serializerOptions = new(JsonSerializerDefaults.Web);
         private static readonly string[] expectedMemoryProperties =
         [
-            "id", "createdDateTime", "updatedDateTime", "content", "summary", "source", "confidence"
+            "id", "createdDateTime", "updatedDateTime", "content", "summary", "tags", "source", "confidence"
         ];
         private static readonly string[] expectedCollectionProperties =
         [
@@ -30,7 +30,7 @@ namespace GptMemoryStore.UnitTests.Mcp
         ];
         private static readonly string[] expectedSummaryProperties =
         [
-            "id", "createdDateTime", "updatedDateTime", "summary"
+            "id", "createdDateTime", "updatedDateTime", "summary", "tags"
         ];
         private static readonly string[] expectedSummaryCollectionProperties =
         [
