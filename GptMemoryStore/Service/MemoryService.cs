@@ -159,6 +159,11 @@ namespace GptMemoryStore.Service
                     {
                         memory = repository.Get(id).ToServiceModel();
                     }
+                    catch (EntityNotFoundException)
+                    {
+                        missingIds.Add(id);
+                        continue;
+                    }
                     catch (KeyNotFoundException)
                     {
                         missingIds.Add(id);

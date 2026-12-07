@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.Linq;
 
 using Microsoft.AspNetCore.Mvc;
 
@@ -106,6 +109,29 @@ namespace GptMemoryStore.Api.Controllers
                 request,
                 () => new NuciApiContentResponse<GetMemorySummariesResponse>(
                     new GetMemorySummariesResponse(service.GetSummaries(page, pageSize))),
+                Authorisation);
+        }
+
+        [HttpGet("batch")]
+        public ActionResult GetBatch([FromQuery(Name = "ids")] IEnumerable<string> ids)
+        {
+            GetMemoriesBatchRequest request = new() { Ids = ids };
+            IEnumerable<ValidationResult> validationResults = request.Validate(new ValidationContext(request));
+            if (validationResults.Any())
+            {
+                return new BadRequestObjectResult(validationResults.First().ErrorMessage);
+            }
+
+            if (request.Ids.Count() > memoryLimits.MaxBatchIdentifiers)
+            {
+                return new BadRequestObjectResult(
+                    $"The number of identifiers must not exceed {memoryLimits.MaxBatchIdentifiers}.");
+            }
+
+            return ProcessRequest(
+                request,
+                () => new NuciApiContentResponse<GetMemoriesBatchResponse>(
+                    new GetMemoriesBatchResponse(service.Get(request.Ids))),
                 Authorisation);
         }
 

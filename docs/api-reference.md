@@ -190,6 +190,62 @@ record contains only `id`, `createdDateTime`, `updatedDateTime` and `summary`; i
 
 ---
 
+### Get Memories in Batch
+
+Retrieves several memory records by identifier in one response. Records are returned in request
+order, and the response is bounded by `limitsSettings.maxResponseCharacters` (default `24,000`).
+
+**Request**
+```
+GET /Memories/batch?ids=first-id&ids=second-id,third-id
+Authorization: Bearer <api-key>
+```
+
+`ids` may be repeated, comma-separated, or a mixture of both. Each value is trimmed and split on
+commas, and duplicates are removed case-insensitively before retrieval. At least one identifier is
+required, no identifier may be blank, and the number of distinct identifiers must not exceed
+`limitsSettings.maxBatchIdentifiers` (default `100`).
+
+**Response**
+```json
+{
+  "memories": [
+    {
+      "id": "string",
+      "createdDateTime": "2024-01-15T10:30:00.0000000+00:00",
+      "updatedDateTime": "2024-01-15T11:00:00.0000000+00:00",
+      "content": "string",
+      "summary": "string",
+      "source": "string",
+      "confidence": 0.95
+    }
+  ],
+  "count": 1,
+  "missingIds": ["unknown-id"],
+  "omittedIds": ["budget-omitted-id"]
+}
+```
+
+**Response Fields**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| memories | array | Records included in the response, in request order |
+| count | integer | Number of records in `memories` |
+| missingIds | array | Requested identifiers that do not exist, in request order |
+| omittedIds | array | Requested identifiers that exist but were excluded because the response character budget was reached, in request order |
+
+The response carries no pagination metadata. `missingIds` and `omittedIds` are distinct:
+`missingIds` lists identifiers that do not exist, while `omittedIds` lists existing records withheld
+by the response budget. Re-request `omittedIds` in a smaller batch, or one identifier at a time,
+until the list is empty.
+
+**Error Responses**
+- 400 Bad Request: no identifiers, a blank identifier, or more than `limitsSettings.maxBatchIdentifiers` identifiers
+- 500 Internal Server Error: authentication failure, repository errors, or unhandled exceptions
+
+---
+
 ### Get Memory by ID
 
 Retrieves a single memory record by its identifier.
@@ -295,7 +351,7 @@ All endpoints use NuciAPI middleware for exception handling. Common error respon
 
 | Status Code | Condition |
 |-------------|-----------|
-| 400 Bad Request | Malformed JSON or content/summary exceeds the configured write-time limit |
+| 400 Bad Request | Malformed JSON, content/summary exceeding the configured write-time limit, or an invalid batch identifier list |
 | 415 Unsupported Media Type | Missing or incorrect Content-Type header |
 | 500 Internal Server Error | Authentication failure, repository errors, or unhandled exceptions |
 
@@ -333,9 +389,10 @@ No rate limiting is implemented by the application. Deployments should implement
 
 A literal first path segment after `/Memories` is routed to its dedicated action instead of
 `GET /Memories/{id}` because literal segments take precedence over route parameters. The
-`summaries` segment is reserved by `GET /Memories/summaries`, so `summaries` cannot be used as a
-memory identifier. Memory identifiers are GUIDs, so this reservation is not restrictive in practice.
-As further literal collection actions are added, their segments become reserved in the same way.
+`summaries` and `batch` segments are reserved by `GET /Memories/summaries` and `GET /Memories/batch`,
+so neither can be used as a memory identifier. Memory identifiers are GUIDs, so this reservation is
+not restrictive in practice. As further literal collection actions are added, their segments become
+reserved in the same way.
 
 ## Pagination and Filtering
 

@@ -18,10 +18,13 @@ This document describes the testing strategy, structure, and conventions for GPT
 ```
 GptMemoryStore.UnitTests/
 ├── Api/
-│   ├── Requests/CreateMemoryRequestTests.cs # Dynamic request length validation guard
+│   ├── Requests/
+│   │   ├── CreateMemoryRequestTests.cs  # Dynamic request length validation guard
+│   │   └── GetMemoriesBatchRequestTests.cs # Batch identifier splitting, trimming and validation
 │   └── Responses/
 │       ├── GetMemoryResponseTests.cs      # Single memory response DTO
 │       ├── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
+│       ├── GetMemoriesBatchResponseTests.cs # Batch response DTO (count, missingIds, omittedIds)
 │       └── GetMemorySummariesResponseTests.cs # Summary collection response DTO
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
@@ -107,6 +110,19 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Ordering** | Different UpdatedDateTime → descending, Null UpdatedDateTime → CreatedDateTime descending, Mixed → UpdatedDateTime takes priority |
 | **Pagination metadata** | `PagedResult` maps page, page size, total count, total pages, `hasMore` and `nextPage`; last page has `nextPage = null`; empty result has zero totals and `count` |
 
+#### GetMemoriesBatchRequestTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Normalisation** | Comma-separated and repeated identifiers are split, trimmed and de-duplicated case-insensitively |
+| **Validation** | Empty and blank identifier collections fail; more than one hundred identifiers fail |
+
+#### GetMemoriesBatchResponseTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Constructor** | Batch result maps `count`, memories, `missingIds` and `omittedIds` |
+
 #### MemorySummaryRetrievalTests.cs
 
 | Category | Tests |
@@ -184,6 +200,8 @@ GptMemoryStore.IntegrationTests/
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
 ├── MemoriesApiLegacyStoreIntegrationTests.cs # Legacy summary compatibility
+├── MemoriesBatchIntegrationTests.cs       # Batch retrieval query forms, validation and missing identifiers
+├── MemoriesBatchBudgetIntegrationTests.cs # Batch response budget and omitted-identifier round trip
 ├── MemoriesPaginationIntegrationTests.cs  # REST page budgets, metadata and validation
 ├── MemoriesPaginationOrderingIntegrationTests.cs # Global ordering across pages
 ├── MemoriesPaginationBudgetIntegrationTests.cs # Serialised pages within a lowered response budget
@@ -365,6 +383,24 @@ public void TearDown()
 | `GivenPageBeyondRange_WhenGettingAll_ThenEmptyCollectionTotalsAndHasMoreFalseAreReturned` | Empty items with preserved totals |
 | `GivenTwoPages_WhenConcatenatingResults_ThenGlobalOrderingIsPreserved` | Page concatenation matches the full ordering |
 | `GivenCustomDefaultPageSizeAndBudgetInConfiguration_WhenGettingAll_ThenTheConfiguredValuesAreUsed` | Configured default and budget drive the page |
+
+#### Batch retrieval (GET /Memories/batch)
+
+| Test | Description |
+|------|-------------|
+| `GivenRepeatedIdsQueryParameters_WhenGettingBatch_ThenRequestedMemoriesAreReturned` | Repeated `ids` parameters return the requested records in order |
+| `GivenCommaSeparatedIds_WhenGettingBatch_ThenRequestedMemoriesAreReturned` | A single comma-separated `ids` value is split and trimmed |
+| `GivenMixedQueryForms_WhenGettingBatch_ThenBothFormatsAreAccepted` | Repeated and comma-separated forms combine |
+| `GivenDuplicateIds_WhenGettingBatch_ThenEachMemoryIsReturnedOnce` | Duplicates are collapsed |
+| `GivenUnknownIds_WhenGettingBatch_ThenMissingIdsAreReturnedWithStatusOk` | Unknown identifiers are reported in `missingIds` with 200 |
+| `GivenNoIds_WhenGettingBatch_ThenBadRequestIsReturned` | No identifiers returns 400 |
+| `GivenBlankIdSegment_WhenGettingBatch_ThenBadRequestIsReturned` | A blank identifier segment returns 400 |
+| `GivenOneHundredAndOneIds_WhenGettingBatch_ThenBadRequestIsReturned` | More than the configured identifier maximum returns 400 |
+| `GivenUrlEncodedIds_WhenGettingBatch_ThenMemoriesAreReturned` | Percent-encoded identifiers are decoded |
+| `GivenNoAuthorisationHeader_WhenGettingBatch_ThenServerErrorIsReturned` | Batch retrieval keeps API-key authorisation |
+| `GivenBatchLargerThanTheResponseBudget_WhenGettingBatch_ThenIncludedRecordsAndOmittedIdsAreReturned` | Lowered `maxResponseCharacters` fills included records up to the budget and reports the rest in `omittedIds`; the serialised response stays within the budget |
+| `GivenOmittedIds_WhenGettingBatchInSmallerGroups_ThenTheOmittedRecordsAreRetrievable` | Re-requesting each omitted identifier retrieves it |
+| `GivenBatchResponse_WhenInspectingTheContract_ThenSummaryIsIncludedAndPagingMetadataIsAbsent` | Batch records include `summary`; the response has no pagination metadata and keeps `missingIds` distinct from `omittedIds` |
 
 #### Update (PUT /Memories)
 
