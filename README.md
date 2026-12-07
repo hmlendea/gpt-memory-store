@@ -52,6 +52,7 @@ GPT Memory Store is an ASP.NET Core REST API that persists shared memories for G
 - Persist records without a database by using a configurable JSON store.
 - Initialise an absent store and its parent directory during application startup.
 - Retrieve memories ordered by their latest revision or creation time.
+- Retrieve budget-safe summary pages without returning memory content.
 - Store an optional summary alongside each memory and expose it through both the REST API and the MCP tools.
 - Protect every memory endpoint with a shared API key.
 - Expose an optional OAuth-protected MCP endpoint for ChatGPT and other MCP clients.
@@ -85,6 +86,7 @@ The API exposes the subsequent operations:
 |--------|-------|---------|--------|
 | `POST` | `/Memories` | JSON body containing `content`, optional `summary`, `source`, and `confidence` | Creates a record with a generated identifier and creation timestamp |
 | `GET` | `/Memories` | Optional `page` (default `1`) and `pageSize` (default `limitsSettings.defaultPageSize`, `50`) query parameters; `pageSize` must not exceed `limitsSettings.maxPageSize` (`200`) | Returns a page bounded by the character budget (`limitsSettings.maxFullMemoryPageCharacters`, default `21000`) with `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore` and `nextPage`; records are ordered by revision time, then creation time; invalid pagination returns `400 Bad Request` |
+| `GET` | `/Memories/summaries` | Optional `page` and `pageSize` query parameters using the collection defaults and limits | Returns a page bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`) containing only `id`, timestamps and `summary`; follow `nextPage` while `hasMore` is true |
 | `GET` | `/Memories/{id}` | Memory identifier in the route | Returns `id`, timestamps, `content`, `summary`, `source`, and `confidence` |
 | `PUT` | `/Memories` | JSON body containing `id`, `content`, optional `summary`, `source`, and `confidence` | Preserves the creation timestamp and assigns the current revision time |
 | `DELETE` | `/Memories/{id}` | Memory identifier in the route | Deletes the corresponding record |
@@ -98,7 +100,7 @@ The optional MCP tools expose the same summaries: `memory_add` and `memory_updat
 - Records reside in one local JSON file; deployments require durable, writable storage for persistence across application replacements.
 - `POST /Memories` does not return the generated memory identifier. Retrieve the collection after creation to obtain it.
 - Size, page, batch and search ceilings are configurable through `limitsSettings` and validated at startup; invalid values prevent the application from starting.
-- The collection endpoint and the `memory_get_all` MCP tool page by a configurable character budget (`maxFullMemoryPageCharacters`/`maxResponseCharacters`) and record count (`defaultPageSize`/`maxPageSize`); follow `nextPage` while `hasMore` is `true`, because a single request never returns the whole store when it exceeds the budget. It has no filtering parameters.
+- The collection endpoint and the `memory_get_all` MCP tool page by a configurable character budget (`maxFullMemoryPageCharacters`/`maxResponseCharacters`) and record count (`defaultPageSize`/`maxPageSize`); follow `nextPage` while `hasMore` is `true`, because a single request never returns the whole store when it exceeds the budget. The summaries endpoint provides a budget-safe metadata-only alternative; filtering parameters are not implemented.
 
 ## 📦 Installation
 

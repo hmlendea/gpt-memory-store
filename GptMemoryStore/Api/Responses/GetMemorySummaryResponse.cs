@@ -1,0 +1,26 @@
+using System;
+using System.Text.Json.Serialization;
+
+using NuciAPI.Responses;
+using NuciSecurity.HMAC;
+
+using GptMemoryStore.Service.Models;
+
+namespace GptMemoryStore.Api.Responses
+{
+    public sealed class GetMemorySummaryResponse(GptMemorySummary summary) : NuciApiResponseContent
+    {
+        [HmacOrder(1)]
+        [JsonPropertyName("id")]
+        public string Identifier { get; set; } = summary.Id;
+
+        [HmacOrder(2)]
+        public DateTimeOffset CreatedDateTime { get; set; } = summary.CreatedDateTime;
+
+        [HmacOrder(3)]
+        public DateTimeOffset? UpdatedDateTime { get; set; } = summary.UpdatedDateTime;
+
+        [HmacOrder(4)]
+        public string Summary { get; set; } = summary.Summary;
+    }
+}

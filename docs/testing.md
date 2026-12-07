@@ -21,7 +21,8 @@ GptMemoryStore.UnitTests/
 │   ├── Requests/CreateMemoryRequestTests.cs # Dynamic request length validation guard
 │   └── Responses/
 │       ├── GetMemoryResponseTests.cs      # Single memory response DTO
-│       └── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
+│       ├── GetMemoriesResponseTests.cs    # Collection response DTO (ordering, count, paging metadata)
+│       └── GetMemorySummariesResponseTests.cs # Summary collection response DTO
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
@@ -88,6 +89,14 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | Category | Tests |
 |----------|-------|
 | **Constructor** | Id set, CreatedDateTime formatted, UpdatedDateTime formatted (with value), UpdatedDateTime null handling, Content set, Summary set/default, Source set, Confidence set, Confidence boundary values (0.0, 0.5, 1.0), Empty Content, Empty Source |
+
+#### GetMemorySummariesResponseTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Constructor** | Summary fields and pagination metadata map correctly |
+| **Serialisation** | Summary records exclude `content`, `source` and `confidence` |
+| **Empty result** | Empty summaries have zero count and totals |
 
 #### GetMemoriesResponseTests.cs
 
@@ -178,6 +187,9 @@ GptMemoryStore.IntegrationTests/
 ├── MemoriesPaginationBudgetIntegrationTests.cs # Serialised pages within a lowered response budget
 ├── MemoriesPaginationLimitsIntegrationTests.cs # Custom maxPageSize rejection
 ├── MemoriesPaginationDefaultsIntegrationTests.cs # Configured default page size and page budget
+├── MemoriesSummariesIntegrationTests.cs    # Summary endpoint shape, routing and validation
+├── MemoriesSummariesBudgetIntegrationTests.cs # Summary page budget and response size
+├── MemoriesSummariesOrderingIntegrationTests.cs # Summary ordering across pages
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
 
@@ -320,6 +332,19 @@ public void TearDown()
 | `GivenSeveralMemories_WhenGettingAll_ThenCountAndAllRecordsAreReturned` | Count matches, all returned |
 | `GivenExistingMemory_WhenGettingByIdentifier_ThenAllFieldsAreReturned` | Single record with all fields |
 | `GivenUnknownIdentifier_WhenGettingByIdentifier_ThenServerErrorResponseIsReturned` | 500 for missing |
+
+#### Summary retrieval (GET /Memories/summaries)
+
+| Test | Description |
+|------|-------------|
+| `GivenEmptyStore_WhenGettingSummaries_ThenEmptySuccessResponseIsReturned` | Empty summary page has zero totals |
+| `GivenSeveralMemories_WhenGettingSummaries_ThenOnlySummaryFieldsAreReturned` | Summary response excludes full-memory fields |
+| `GivenManyMemories_WhenGettingSummariesWithoutPagination_ThenThePageStopsAtTheSummaryCharacterBudget` | Summary page obeys the configured character budget |
+| `GivenMemoriesWithDifferentRevisionTimes_WhenGettingSummaries_ThenGlobalOrderingIsPreserved` | Summary pages preserve global revision ordering |
+| `GivenInvalidPagination_WhenGettingSummaries_ThenBadRequestIsReturned` | Invalid pagination is rejected |
+| `GivenLiteralSummariesSegment_WhenRequesting_ThenSummariesActionIsSelected` | Literal route selects the summary action |
+| `GivenGuidIdentifier_WhenRequestingSingleMemory_ThenByIdActionIsStillSelected` | Identifier route remains selected for single records |
+| `GivenNoAuthorisationHeader_WhenGettingSummaries_ThenServerErrorIsReturned` | Summary retrieval keeps API-key authorisation |
 
 #### Pagination (GET /Memories)
 
