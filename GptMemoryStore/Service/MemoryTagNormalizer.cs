@@ -62,6 +62,32 @@ namespace GptMemoryStore.Service
             return normalisedTags;
         }
 
+        public static IEnumerable<string> NormaliseStored(IEnumerable<string>? tags)
+        {
+            if (tags is null)
+            {
+                return [];
+            }
+
+            List<string> normalisedTags = [];
+            HashSet<string> seenTags = new(StringComparer.Ordinal);
+            foreach (string? tag in tags)
+            {
+                if (string.IsNullOrWhiteSpace(tag))
+                {
+                    continue;
+                }
+
+                string normalisedTag = tag.Trim().ToLowerInvariant();
+                if (seenTags.Add(normalisedTag))
+                {
+                    normalisedTags.Add(normalisedTag);
+                }
+            }
+
+            return normalisedTags;
+        }
+
         private static bool IsValidTag(string tag)
         {
             if (!IsAlphaNumeric(tag[0]))
