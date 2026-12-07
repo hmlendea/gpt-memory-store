@@ -140,7 +140,7 @@ Paths:
 - `GptMemoryStore/Api/Responses`
 
 Responsibilities:
-- Accept routes, request bodies, and collection pagination query parameters for memory CRUD operations, tag discovery and tag-filtered retrieval.
+- Accept routes, request bodies, and collection pagination query parameters for memory CRUD operations, tag discovery, tag-filtered retrieval and regular-expression search.
 - Convert domain models into the collection, individual read-response, batch read-response and tag-discovery contracts, including the transport paging metadata.
 
 Boundary rules:
@@ -150,6 +150,7 @@ Boundary rules:
 - Batch reads flatten repeated and comma-separated `ids` query values, reject empty, blank or over-limit identifier lists with HTTP 400, and return the records with `count`, `missingIds` and `omittedIds`.
 - Tag discovery binds the shared pagination query contract, rejects invalid page values with HTTP 400, and returns distinct tags with `count`, page metadata and continuation fields.
 - Tag-filtered reads bind the tag from the route and the pagination query contract, reject malformed tags with HTTP 400, and reuse the full-memory and summary collection responses without introducing new response types.
+- Search reads bind the required `pattern` and the pagination query contract, materialise the matching page inside the action before building the response, and reject blank, over-length, invalid or timed-out patterns with HTTP 400; they reuse the full-memory and summary collection responses without introducing new response types.
 
 ### Application Service
 
@@ -160,11 +161,15 @@ Paths:
 Responsibilities:
 - Own CRUD orchestration, domain model representation, data-object mapping, and structured operation logging.
 - Preserve the existing record's creation timestamp during revision.
-- Return budget-aware pages for full records, summary-only projections, distinct tag discovery and
-  exact tag-filtered retrieval; summary and tag pages charge the `maxSummaryPageCharacters` budget and
-  never expose record content.
+- Return budget-aware pages for full records, summary-only projections, distinct tag discovery,
+  exact tag-filtered retrieval and regular-expression search; summary, tag and summary-search pages
+  charge the `maxSummaryPageCharacters` budget and never expose record content.
 - Retrieve multiple records by identifier in request order, separating unknown identifiers from
   records omitted by the response budget.
+- Evaluate regular-expression search eagerly inside the service over one store snapshot, matching
+  full records against content, summary or tags and summary projections against summary or tags only;
+  the pattern's length and match timeout are bounded by `maxSearchPatternLength` and
+  `searchTimeoutMilliseconds`, and invalid or timed-out patterns surface as argument failures.
 
 Boundary rules:
 - `MemoryService` uses repository and logger interfaces, not a concrete JSON store.
@@ -379,7 +384,7 @@ The GitHub Actions workflow performs `dotnet restore`, `dotnet build --no-restor
 
 - **Single local store:** All records reside in one configured JSON file; durability, backup, and deployment replacement procedures are external operational responsibilities.
 - **Shared-secret authorisation:** One API key controls every memory operation; no roles, tenants, or scoped permissions are implemented.
-- **Budgeted collection reads:** The collection route returns one budget-safe page (`maxFullMemoryPageCharacters`, `defaultPageSize`, `maxPageSize`) with paging metadata and provides no filtering parameters. The tags route returns distinct tags in pages bounded by `maxSummaryPageCharacters`. The batch route is unpaginated but bounded by `maxBatchIdentifiers` and `maxResponseCharacters`, returning existing records withheld by the budget in `omittedIds`.
+- **Budgeted collection reads:** The collection route returns one budget-safe page (`maxFullMemoryPageCharacters`, `defaultPageSize`, `maxPageSize`) with paging metadata and provides no filtering parameters. The tags route returns distinct tags in pages bounded by `maxSummaryPageCharacters`. The batch route is unpaginated but bounded by `maxBatchIdentifiers` and `maxResponseCharacters`, returning existing records withheld by the budget in `omittedIds`. The search routes return budget-safe pages bounded by `maxSearchPatternLength` and `searchTimeoutMilliseconds`.
 - **No configured retention:** Memory records remain until deletion, and logger retention is external to the application.
 - **Singleton file infrastructure:** Shared services rely on the repository implementation for concurrent file access semantics; the application adds no coordination.
 - **Immutable startup settings:** Settings are bound into singleton instances during startup, so configuration changes require a process restart.

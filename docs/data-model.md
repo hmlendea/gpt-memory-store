@@ -407,6 +407,18 @@ lower-casing it, then match complete tag tokens with ordinal comparison. A tag s
 matches `workshop`. Both methods apply canonical revision ordering, the configured page-size limit,
 and the appropriate full-memory or summary character budget; summary results never expose content.
 
+### Search Retrieval
+
+`IMemoryService.Search` and `SearchSummaries` take a regular-expression pattern and evaluate it
+eagerly over a single store snapshot, so a match timeout or invalid pattern surfaces as an argument
+failure before any response is built. The pattern is bounded by `maxSearchPatternLength` and compiled
+with `RegexOptions.IgnoreCase | RegexOptions.CultureInvariant` and the `searchTimeoutMilliseconds`
+timeout; a blank pattern, an over-length pattern, invalid syntax, or an exceeded match timeout all
+raise an `ArgumentException`. `Search` matches a record when its content, summary or any tag matches;
+`SearchSummaries` matches only the summary or tags and never inspects content, projecting the same
+summary-only fields as `GetSummaries`. Both methods reuse canonical revision ordering, the configured
+page-size limit, and the appropriate full-memory or summary character budget.
+
 
 ---
 

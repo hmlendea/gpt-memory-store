@@ -1484,6 +1484,363 @@ namespace GptMemoryStore.UnitTests.Mcp
             serviceMock.VerifyNoOtherCalls();
         }
 
+        [Test]
+        public void GivenContentMatch_WhenCallingSearch_ThenMatchingMemoriesAreReturned()
+        {
+            GptMemory memory = BuildMemory("id-801");
+            serviceMock.Setup(service => service.Search("Solaire", 1, 50))
+                .Returns(new PagedResult<GptMemory>([memory], 1, 50, 1, 1));
+
+            MemoryCollectionToolResult result = tools.Search("Solaire", serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Memories.Select(item => item.Id), Is.EqualTo(["id-801"]));
+                Assert.That(result.Count, Is.EqualTo(1));
+                Assert.That(result.TotalCount, Is.EqualTo(1));
+                Assert.That(result.HasMore, Is.False);
+            }
+
+            serviceMock.Verify(service => service.Search("Solaire", 1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenSummaryMatch_WhenCallingSearch_ThenMatchingMemoriesAreReturned()
+        {
+            GptMemory memory = BuildMemory("id-802");
+            memory.Summary = "Sun-praising knight.";
+            serviceMock.Setup(service => service.Search("praising", 1, 50))
+                .Returns(new PagedResult<GptMemory>([memory], 1, 50, 1, 1));
+
+            MemoryCollectionToolResult result = tools.Search("praising", serviceMock.Object);
+
+            Assert.That(result.Memories.Single().Summary, Is.EqualTo("Sun-praising knight."));
+            serviceMock.Verify(service => service.Search("praising", 1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenTagMatch_WhenCallingSearch_ThenMatchingMemoriesAreReturned()
+        {
+            GptMemory memory = BuildMemory("id-803");
+            memory.Tags = ["preferences"];
+            serviceMock.Setup(service => service.Search("pref", 1, 50))
+                .Returns(new PagedResult<GptMemory>([memory], 1, 50, 1, 1));
+
+            MemoryCollectionToolResult result = tools.Search("pref", serviceMock.Object);
+
+            Assert.That(result.Memories.Single().Tags, Is.EqualTo(["preferences"]));
+            serviceMock.Verify(service => service.Search("pref", 1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenMixedCasePattern_WhenCallingSearch_ThenThePatternIsForwardedUnchanged()
+        {
+            serviceMock.Setup(service => service.Search("sOlAiRe", 1, 50))
+                .Returns(new PagedResult<GptMemory>([BuildMemory("id-804")], 1, 50, 1, 1));
+
+            MemoryCollectionToolResult result = tools.Search("sOlAiRe", serviceMock.Object);
+
+            Assert.That(result.Count, Is.EqualTo(1));
+            serviceMock.Verify(service => service.Search("sOlAiRe", 1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenContentOnlyMatch_WhenCallingSearchSummaries_ThenNoResultIsReturned()
+        {
+            serviceMock.Setup(service => service.SearchSummaries("content-only", 1, 50))
+                .Returns(new PagedResult<GptMemorySummary>([], 1, 50, 0, 0));
+
+            MemorySummaryCollectionToolResult result = tools.SearchSummaries("content-only", serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Summaries, Is.Empty);
+                Assert.That(result.Count, Is.Zero);
+                Assert.That(result.TotalCount, Is.Zero);
+                Assert.That(result.HasMore, Is.False);
+            }
+
+            serviceMock.Verify(service => service.SearchSummaries("content-only", 1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenSummaryOrTagMatch_WhenCallingSearchSummaries_ThenMatchingSummariesAreReturned()
+        {
+            GptMemorySummary summary = BuildSummary("id-805");
+            summary.Tags = ["preferences"];
+            serviceMock.Setup(service => service.SearchSummaries("pref", 1, 50))
+                .Returns(new PagedResult<GptMemorySummary>([summary], 1, 50, 1, 1));
+
+            MemorySummaryCollectionToolResult result = tools.SearchSummaries("pref", serviceMock.Object);
+
+            MemorySummaryToolResult item = result.Summaries.Single();
+            JsonElement document = JsonSerializer.SerializeToElement(result, serializerOptions);
+            JsonElement serialisedItem = document.GetProperty("summaries")[0];
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(item.Id, Is.EqualTo("id-805"));
+                Assert.That(item.Summary, Is.EqualTo(summary.Summary));
+                Assert.That(item.Tags, Is.EqualTo(["preferences"]));
+                Assert.That(serialisedItem.TryGetProperty("content", out _), Is.False);
+                Assert.That(serialisedItem.TryGetProperty("source", out _), Is.False);
+                Assert.That(serialisedItem.TryGetProperty("confidence", out _), Is.False);
+            }
+
+            serviceMock.Verify(service => service.SearchSummaries("pref", 1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [TestCase("(")]
+        [TestCase("[a-")]
+        [TestCase("a{2,1}")]
+        public void GivenInvalidRegex_WhenCallingSearchOrSearchSummaries_ThenTheToolFailsWithoutAServiceCall(
+            string pattern)
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    () => tools.Search(pattern, serviceMock.Object),
+                    Throws.InstanceOf<ArgumentException>());
+                Assert.That(
+                    () => tools.SearchSummaries(pattern, serviceMock.Object),
+                    Throws.InstanceOf<ArgumentException>());
+            });
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(" ")]
+        public void GivenEmptyOrBlankPattern_WhenCallingSearchOrSearchSummaries_ThenTheToolFails(
+            string? pattern)
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    () => tools.Search(pattern!, serviceMock.Object),
+                    Throws.InstanceOf<ArgumentException>());
+                Assert.That(
+                    () => tools.SearchSummaries(pattern!, serviceMock.Object),
+                    Throws.InstanceOf<ArgumentException>());
+            });
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPatternAtTheConfiguredMaximumLength_WhenCallingSearch_ThenTheToolAcceptsIt()
+        {
+            MemoryLimits limits = new();
+            MemoryTools searchTools = new(limits);
+            string pattern = new('a', limits.MaxSearchPatternLength);
+            serviceMock.Setup(service => service.Search(pattern, 1, limits.DefaultPageSize))
+                .Returns(new PagedResult<GptMemory>([], 1, limits.DefaultPageSize, 0, 0));
+
+            MemoryCollectionToolResult result = searchTools.Search(pattern, serviceMock.Object);
+
+            Assert.That(result.Memories, Is.Empty);
+            serviceMock.Verify(service => service.Search(pattern, 1, limits.DefaultPageSize), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPatternAboveDefaultMaximumLength_WhenCallingSearch_ThenTheToolFails()
+        {
+            string pattern = new('a', 257);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    () => tools.Search(pattern, serviceMock.Object),
+                    Throws.InstanceOf<ArgumentException>());
+                Assert.That(
+                    () => tools.SearchSummaries(pattern, serviceMock.Object),
+                    Throws.InstanceOf<ArgumentException>());
+            });
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPatternAboveCustomMaximumLength_WhenCallingSearch_ThenTheToolFails()
+        {
+            MemoryTools customTools = new(new MemoryLimits { MaxSearchPatternLength = 8 });
+            string pattern = new('a', 9);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    () => customTools.Search(pattern, serviceMock.Object),
+                    Throws.InstanceOf<ArgumentException>());
+                Assert.That(
+                    () => customTools.SearchSummaries(pattern, serviceMock.Object),
+                    Throws.InstanceOf<ArgumentException>());
+            });
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenCatastrophicPattern_WhenCallingSearch_ThenTheToolFailsWithinTheTimeoutBudget()
+        {
+            string pattern = "(a+)+$";
+            ArgumentException failure = new(
+                "The search pattern is too expensive to evaluate within the configured match timeout.");
+            serviceMock.Setup(service => service.Search(pattern, 1, 50)).Throws(failure);
+
+            Assert.That(
+                () => tools.Search(pattern, serviceMock.Object),
+                Throws.InstanceOf<ArgumentException>());
+            serviceMock.Verify(service => service.Search(pattern, 1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenOmittedPagination_WhenCallingSearch_ThenDefaultsAreUsed()
+        {
+            MemoryLimits limits = new();
+            MemoryTools searchTools = new(limits);
+            serviceMock.Setup(service => service.Search("Solaire", 1, limits.DefaultPageSize))
+                .Returns(new PagedResult<GptMemory>([], 1, limits.DefaultPageSize, 0, 0));
+
+            searchTools.Search("Solaire", serviceMock.Object);
+
+            serviceMock.Verify(service => service.Search("Solaire", 1, limits.DefaultPageSize), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenExplicitPagination_WhenCallingSearch_ThenTheRequestedPageAndMetadataAreReturned()
+        {
+            GptMemory memory = BuildMemory("id-806");
+            serviceMock.Setup(service => service.Search("Solaire", 2, 1))
+                .Returns(new PagedResult<GptMemory>([memory], 2, 1, 3, 3));
+
+            MemoryCollectionToolResult result = tools.Search("Solaire", serviceMock.Object, 2, 1);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Page, Is.EqualTo(2));
+                Assert.That(result.PageSize, Is.EqualTo(1));
+                Assert.That(result.TotalCount, Is.EqualTo(3));
+                Assert.That(result.TotalPages, Is.EqualTo(3));
+                Assert.That(result.HasMore, Is.True);
+                Assert.That(result.NextPage, Is.EqualTo(3));
+            }
+
+            serviceMock.Verify(service => service.Search("Solaire", 2, 1), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPageZero_WhenCallingSearch_ThenTheToolFails()
+        {
+            Assert.That(
+                () => tools.Search("Solaire", serviceMock.Object, 0),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPageSizeAboveConfiguredMaximum_WhenCallingSearch_ThenTheToolFails()
+        {
+            Assert.That(
+                () => tools.Search("Solaire", serviceMock.Object, null, 201),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenPageSizeAboveCustomMaximum_WhenCallingSearchSummaries_ThenTheToolFails()
+        {
+            MemoryTools customTools = new(new MemoryLimits { MaxPageSize = 5 });
+
+            Assert.That(
+                () => customTools.SearchSummaries("Solaire", serviceMock.Object, null, 6),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenSearchResult_WhenSerialisingTheToolResult_ThenTheCamelCaseCollectionContractIsPreserved()
+        {
+            serviceMock.Setup(service => service.Search("Solaire", 1, 50))
+                .Returns(new PagedResult<GptMemory>([BuildMemory("id-807")], 1, 50, 1, 1));
+
+            MemoryCollectionToolResult result = tools.Search("Solaire", serviceMock.Object);
+            JsonElement document = JsonSerializer.SerializeToElement(result, serializerOptions);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(
+                    document.EnumerateObject().Select(property => property.Name),
+                    Is.EqualTo(expectedCollectionProperties));
+                Assert.That(
+                    document.GetProperty("memories")[0].EnumerateObject().Select(property => property.Name),
+                    Is.EqualTo(expectedMemoryProperties));
+            }
+
+            serviceMock.Verify(service => service.Search("Solaire", 1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenSearchSummariesResult_WhenSerialisingTheToolResult_ThenTheCamelCaseSummaryContractIsPreserved()
+        {
+            serviceMock.Setup(service => service.SearchSummaries("Solaire", 1, 50))
+                .Returns(new PagedResult<GptMemorySummary>([BuildSummary("id-808")], 1, 50, 1, 1));
+
+            MemorySummaryCollectionToolResult result = tools.SearchSummaries("Solaire", serviceMock.Object);
+            JsonElement document = JsonSerializer.SerializeToElement(result, serializerOptions);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(
+                    document.EnumerateObject().Select(property => property.Name),
+                    Is.EqualTo(expectedSummaryCollectionProperties));
+                Assert.That(
+                    document.GetProperty("summaries")[0].EnumerateObject().Select(property => property.Name),
+                    Is.EqualTo(expectedSummaryProperties));
+            }
+
+            serviceMock.Verify(service => service.SearchSummaries("Solaire", 1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenASearchFailure_WhenCallingSearch_ThenTheSdkReceivesTheOriginalException()
+        {
+            InvalidOperationException failure = new("Private persistence details.");
+            serviceMock.Setup(service => service.Search("Solaire", 1, 50)).Throws(failure);
+
+            Assert.That(
+                () => tools.Search("Solaire", serviceMock.Object),
+                Throws.Exception.SameAs(failure).And.Not.InstanceOf<McpException>());
+            serviceMock.Verify(service => service.Search("Solaire", 1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void GivenAnUnchangedGetAll_WhenCallingSearchTools_ThenBudgetPaginationIsUnaffected()
+        {
+            serviceMock.Setup(service => service.Get(1, 50))
+                .Returns(new PagedResult<GptMemory>([BuildMemory("id-809")], 1, 50, 2, 2));
+
+            MemoryCollectionToolResult result = tools.GetAll(serviceMock.Object);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.HasMore, Is.True);
+                Assert.That(result.NextPage, Is.EqualTo(2));
+            }
+
+            serviceMock.Verify(service => service.Get(1, 50), Times.Once);
+            serviceMock.VerifyNoOtherCalls();
+        }
+
         private static IEnumerable<IEnumerable<string>> InvalidIds =>
         [
             [],

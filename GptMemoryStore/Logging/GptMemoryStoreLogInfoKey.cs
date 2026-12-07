@@ -48,6 +48,8 @@ namespace GptMemoryStore.Logging
         public static LogInfoKey MaxSummaryPageCharacters
             => new GptMemoryStoreLogInfoKey(nameof(MaxSummaryPageCharacters));
 
+        public static LogInfoKey PatternLength => new GptMemoryStoreLogInfoKey(nameof(PatternLength));
+
         public static LogInfoKey NewContent => new GptMemoryStoreLogInfoKey(nameof(NewContent));
 
         public static LogInfoKey OldContent => new GptMemoryStoreLogInfoKey(nameof(OldContent));

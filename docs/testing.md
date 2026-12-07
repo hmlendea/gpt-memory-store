@@ -21,6 +21,7 @@ GptMemoryStore.UnitTests/
 │   ├── Requests/
 │   │   ├── CreateMemoryRequestTests.cs  # Dynamic request length and tag validation guard
 │   │   ├── GetMemoriesBatchRequestTests.cs # Batch identifier splitting, trimming and validation
+│   │   ├── SearchMemoriesRequestTests.cs # Search pattern validation for full and summary search
 │   │   └── UpdateMemoryRequestTests.cs # Update tag validation
 │   └── Responses/
 │       ├── GetMemoryResponseTests.cs      # Single memory response DTO, including tags
@@ -32,9 +33,10 @@ GptMemoryStore.UnitTests/
 ├── Configuration/
 │   └── LimitsSettingsTests.cs         # Limits binding and startup validation
 ├── Mcp/
-│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary and tag validation, pagination, summary, tag and tag-filtered retrieval, serialisation contract
+│   └── MemoryToolsTests.cs            # MCP tool behaviour, summary, tag, tag-filtered, batch and search validation, pagination, retrieval and serialisation contract
 └── Service/
     ├── MemoryPaginationTests.cs       # Service page budgets and metadata
+    ├── MemorySearchTests.cs           # Regex search over content, summary and tags, and summary-only search
     ├── MemoryServiceTests.cs          # MemoryService CRUD, mapping, error propagation and operation logging
     ├── MemorySummaryRetrievalTests.cs # Summary projection, budget paging and legacy records
     └── MemoryTagRetrievalTests.cs     # Tag-filtered full and summary retrieval
@@ -91,6 +93,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Get()** | Count correct, each memory mapped, empty collection, unpaged call still returns every memory, exception rethrow |
 | **GetTags** | Distinct ordinal tag discovery, legacy empty tags, budget and page-size grouping, continuation metadata, repository failure logging and bounded count/page metadata logging |
 | **GetByTag / GetSummariesByTag** | Exact-token matching, normalisation, substring exclusion, canonical ordering, pagination totals, summary-only projection, legacy empty tags and bounded tag/count logging |
+| **Search / SearchSummaries** | Content, summary and tag matches for full search; summary and tag matches only for summary search with content exclusion; case-insensitive matching; regex metacharacters; canonical ordering and pagination totals; blank, over-length and invalid patterns rejected; match timeout enforced with default and custom timeouts; legacy empty summaries excluded; bounded pattern-length/count logging without content |
 | **Update** | Repository Update called with correct data, SaveChanges called, CreatedDateTime preserved, UpdatedTimestamp set, exception rethrow on Update, exception rethrow on Get during update |
 | **Delete** | Repository Remove called with correct ID, SaveChanges called, exception rethrow on Remove, exception rethrow on SaveChanges after Remove |
 
@@ -141,6 +144,12 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 |----------|-------|
 | **Constructor** | Batch result maps `count`, memories, `missingIds` and `omittedIds` |
 
+#### SearchMemoriesRequestTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Validation** | Valid, invalid, missing, blank and over-length (default and custom) patterns validated for both full and summary search; no fixed length attribute is applied |
+
 #### MemorySummaryRetrievalTests.cs
 
 | Category | Tests |
@@ -168,6 +177,16 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Validation** | Invalid tags and pagination values are rejected; legacy records without tags never match |
 | **Logging** | Tag, page, page size and bounded match count are logged without memory contents |
 
+#### MemorySearchTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Matching** | Full search matches content, summary or any tag; summary search matches summary or tags and excludes content-only matches; matching is case-insensitive; regex metacharacters apply |
+| **Validation** | Blank, over-length (default and custom) and invalid patterns are rejected; match timeouts raised with default and custom `searchTimeoutMilliseconds` |
+| **Paging** | No matches return zero totals; matches across records use canonical ordering and preserve page totals |
+| **Legacy** | Legacy records without a summary never match a non-empty summary search |
+| **Logging** | Pattern length, page, page size and bounded counts are logged without memory contents |
+
 #### LimitsSettingsTests.cs
 
 | Category | Tests |
@@ -186,6 +205,7 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Tag-filtered tools** | Full records by exact tag with every field, empty page for an unknown tag, malformed-tag rejection before the service call, mixed-case and surrounding-whitespace normalisation, exact-token matching without substring false positives, omitted pagination defaults, explicit pagination metadata, page and custom page-size rejection, summaries by tag with `tags` and without `content`/`source`/`confidence`, empty summary page, and both camel-case collection contracts |
 | **Paging** | Omitted pagination maps the first budget-safe page and metadata, `hasMore`/`nextPage` on continuation pages, last page has `nextPage = null`, default and custom maximum page size rejected before the service call, a seeded 49-record collection serialises within the response budget, concatenated pages return every record exactly once |
 | **Batch tool** | Request-order results, comma-separated splitting and trimming, duplicate collapsing, missing identifiers alongside found records, empty/blank and over-limit identifier validation before the service call, response-budget omissions, camel-case batch contract (`memories`, `count`, `missingIds`, `omittedIds`) |
+| **Search tools** | Content, summary and tag matches for full search; summary and tag matches only for summary search without content; mixed-case forwarding; invalid, empty and over-length (default and custom) pattern rejection before any service call; timeouts propagated; omitted and explicit pagination; page and custom page-size rejection; camel-case collection and summary collection contracts; unchanged `memory_get_all` budget pagination |
 | **Write tools** | Created/updated record forwarding, summary persistence, omitted and explicit `null` summary normalisation, replacement summary on update, tag normalisation and replacement, omitted tags, default and custom tag count/length validation, confidence and identifier validation |
 | **Limits** | Default and custom summary limits, custom content limit, default and custom tag limits, validation before any service call |
 | **Serialisation** | Memory contract (`id`, `createdDateTime`, `updatedDateTime`, `content`, `summary`, `tags`, `source`, `confidence`), collection contract (`memories`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`), summary contract (`id`, `createdDateTime`, `updatedDateTime`, `summary`, `tags`), summary collection contract (`summaries`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) and tags contract (`tags`, `count`, `page`, `pageSize`, `totalCount`, `totalPages`, `hasMore`, `nextPage`) camel-case contracts |
@@ -226,7 +246,7 @@ GptMemoryStore.IntegrationTests/
 ├── IntegrationTestApplicationFactory.cs    # Custom WebApplicationFactory and configuration overrides
 ├── LimitsConfigurationIntegrationTests.cs  # Custom limits startup binding
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
-├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, tags, tag-filtered retrieval, batch retrieval and structured content
+├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, tags, tag-filtered retrieval, batch retrieval, search and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
@@ -242,6 +262,8 @@ GptMemoryStore.IntegrationTests/
 ├── MemoriesSummariesBudgetIntegrationTests.cs # Summary page budget and response size
 ├── MemoriesSummariesOrderingIntegrationTests.cs # Summary ordering across pages
 ├── MemoriesTagIntegrationTests.cs          # Tag discovery, tag-filtered retrieval, paging and budget
+├── MemoriesSearchIntegrationTests.cs       # Regex search over content, summary and tags, pagination and validation
+├── MemoriesSearchLimitsIntegrationTests.cs # Custom search pattern length and match timeout
 ├── MemoriesLegacyTagIntegrationTests.cs    # Legacy tag normalisation
 └── TestServerRemoteIpStartupFilter.cs      # Test server configuration
 ```
@@ -417,6 +439,29 @@ public void TearDown()
 | `GivenNoAuthorisationHeader_WhenGettingByTag_ThenServerErrorIsReturned` | Both filtered endpoints preserve API-key authorisation |
 | `GivenSubstringTag_WhenGettingByTag_ThenNoFalsePositiveIsReturned` | Exact token matching excludes substring tags |
 
+#### Regex search (GET /Memories/search, GET /Memories/summaries/search)
+
+| Test | Description |
+|------|-------------|
+| `GivenContentMatch_WhenSearching_ThenMemoryIsReturned` | Full search matches content |
+| `GivenSummaryMatch_WhenSearching_ThenMemoryIsReturned` | Full search matches summary |
+| `GivenTagMatch_WhenSearching_ThenMemoryIsReturned` | Full search matches tags |
+| `GivenUrlEncodedPattern_WhenSearching_ThenPatternIsDecodedAndApplied` | Percent-encoded patterns are decoded before matching |
+| `GivenInvalidRegex_WhenSearching_ThenBadRequestIsReturned` | Invalid syntax returns 400 on both search endpoints |
+| `GivenMissingOrWhitespacePattern_WhenSearching_ThenBadRequestIsReturned` | Missing and blank patterns return 400 on both search endpoints |
+| `GivenPatternAboveConfiguredMaximumLength_WhenSearching_ThenBadRequestIsReturned` | Default `maxSearchPatternLength` exceeded returns 400 |
+| `GivenCatastrophicPattern_WhenSearching_ThenBadRequestIsReturnedWithinTheTimeoutBudget` | Catastrophic backtracking returns 400 under the configured timeout |
+| `GivenManyMatches_WhenSearchingWithPagination_ThenMetadataAndOrderingAreCorrect` | Search pages preserve metadata and continuation |
+| `GivenEverySearchPage_WhenSerialising_ThenTheResponseStaysWithinTheBudget` | Every serialised search page stays within the response budget |
+| `GivenContentOnlyMatch_WhenSearchingSummaries_ThenNoResultIsReturned` | Summary search never inspects content |
+| `GivenSummaryOrTagMatch_WhenSearchingSummaries_ThenMatchingSummariesAreReturned` | Summary search matches summary or tags and returns summary records without content |
+| `GivenNoMatches_WhenSearching_ThenEmptyPageWithStatusOkIsReturned` | No matches return 200 with zero totals on both endpoints |
+| `GivenLiteralSearchSegment_WhenRequesting_ThenSearchActionIsSelected` | Literal `search` route is selected instead of the ID action |
+| `GivenNoAuthorisationHeader_WhenSearching_ThenServerErrorIsReturned` | Both search endpoints preserve API-key authorisation |
+| `GivenPatternWithinACustomMaximumLength_WhenSearching_ThenSuccessIsReturned` | A lowered `maxSearchPatternLength` accepts patterns within it |
+| `GivenPatternAboveACustomMaximumLength_WhenSearching_ThenBadRequestIsReturned` | A lowered `maxSearchPatternLength` rejects longer patterns |
+| `GivenCustomSearchTimeoutInConfiguration_WhenSearchingACatastrophicPattern_ThenTheConfiguredBudgetApplies` | A lowered `searchTimeoutMilliseconds` still rejects catastrophic patterns |
+
 #### Summary retrieval (GET /Memories/summaries)
 
 | Test | Description |
@@ -551,6 +596,22 @@ public void TearDown()
 | `GivenKnownIdsWhoseRecordsExceedTheResponseBudget_WhenCallingGetMany_ThenOmittedIdsAreReturned` | Records beyond the response budget are reported in `omittedIds` and the response stays within the budget |
 | `GivenBatchResult_WhenInspectingStructuredContent_ThenSummaryAndIdentifierCollectionsArePresent` | Batch records include `summary`; the response carries `missingIds` and `omittedIds` and no pagination metadata |
 | `GivenTheSameIds_WhenCallingBatchMcpAndRest_ThenEquivalentRecordsAreReturned` | Batch MCP and REST results are equivalent for the same input |
+| `GivenAnAuthenticatedProtocolClient_WhenInspectingSearchSchemas_ThenPatternIsRequiredAndPaginationIsOptional` | `memory_search` and `memory_search_summaries` expose a required `pattern` and optional nullable `page`/`pageSize` |
+| `GivenContentMatch_WhenCallingSearch_ThenMatchingMemoriesAreReturned` | Full search matches content through MCP |
+| `GivenSummaryMatch_WhenCallingSearch_ThenMatchingMemoriesAreReturned` | Full search matches summary through MCP |
+| `GivenTagMatch_WhenCallingSearch_ThenMatchingMemoriesAreReturned` | Full search matches tags through MCP |
+| `GivenMixedCasePattern_WhenCallingSearch_ThenMatchingIsCaseInsensitive` | Matching is case-insensitive |
+| `GivenContentOnlyMatch_WhenCallingSearchSummaries_ThenNoResultIsReturned` | Summary search never inspects content |
+| `GivenSummaryOrTagMatch_WhenCallingSearchSummaries_ThenMatchingSummariesAreReturned` | Summary search matches summary or tags and returns summary records without content |
+| `GivenInvalidRegex_WhenCallingSearchOrSearchSummaries_ThenTheToolFails` | Invalid regex syntax produces a tool error without reaching the service |
+| `GivenEmptyOrBlankPattern_WhenCallingSearch_ThenTheToolFails` | Empty and blank patterns produce a tool error |
+| `GivenPatternAboveDefaultMaximumLength_WhenCallingSearch_ThenTheToolFails` | Patterns above `maxSearchPatternLength` produce a tool error |
+| `GivenCatastrophicPattern_WhenCallingSearch_ThenTheToolFailsWithinTheTimeoutBudget` | Catastrophic backtracking produces a tool error within the timeout budget |
+| `GivenOmittedPagination_WhenCallingSearch_ThenDefaultsAreUsed` | Omitted pagination uses the configured defaults |
+| `GivenExplicitPagination_WhenCallingSearch_ThenTheRequestedPageAndMetadataAreReturned` | Explicit pagination returns the requested page and metadata |
+| `GivenPageSizeAboveConfiguredMaximum_WhenCallingSearch_ThenTheToolFails` | Page size above the configured maximum produces a tool error |
+| `GivenNoMatches_WhenCallingSearch_ThenAnEmptyPageIsReturned` | No matches return an empty page with zero totals and no error |
+| `GivenTheSamePattern_WhenCallingSearchMcpAndRest_ThenEquivalentRecordsAreReturned` | MCP and REST search results are equivalent for the same input |
 
 ---
 

@@ -470,6 +470,19 @@ Typical latencies (local SSD, single instance):
 - `PUT /Memories`: ~10-20 ms
 - `DELETE /Memories/{id}`: ~5-10 ms
 
+### Regex Search
+
+`GET /Memories/search` and `GET /Memories/summaries/search` evaluate the pattern against every stored
+record on each request; there is no index, so latency grows linearly with the store size and the
+pattern's cost. The MCP `memory_search` and `memory_search_summaries` tools use the same engine and
+share the same bounds. Each match evaluation is bounded by the configurable
+`limitsSettings.searchTimeoutMilliseconds` (default `200` ms), and the pattern length is bounded by
+`limitsSettings.maxSearchPatternLength` (default `256`). A pattern that cannot be evaluated within
+the timeout returns `400 Bad Request` (REST) or a protocol error (MCP) instead of consuming unbounded
+processing time. Keep patterns specific and avoid nested quantifiers such as `(a+)+`; raise
+`searchTimeoutMilliseconds` only after confirming the store size and pattern cost justify it (allowed
+range `1`–`5000`).
+
 ---
 
 ## Upgrade Checklist
