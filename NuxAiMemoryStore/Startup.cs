@@ -31,6 +31,7 @@ namespace NuxAiMemoryStore
 
             services
                 .AddNuciApiReplayProtection()
+                .AddNuciApiScannerProtection()
                 .AddConfigurations(Configuration)
                 .AddCustomServices()
                 .AddMcpAuthentication(Configuration);
@@ -41,8 +42,9 @@ namespace NuxAiMemoryStore
             DataStoreSettings dataStoreSettings = app.ApplicationServices.GetRequiredService<DataStoreSettings>();
             CreateStoreIfMissing(dataStoreSettings.MemoryStorePath);
 
-            app.UseNuciApiRequestLogging();
             app.UseNuciApiExceptionHandling();
+            app.UseNuciApiScannerProtection();
+            app.UseNuciApiRequestLogging();
 
             if (env.IsDevelopment())
             {
