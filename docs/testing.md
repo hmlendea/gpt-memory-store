@@ -6,8 +6,8 @@ This document describes the testing strategy, structure, and conventions for Nux
 
 | Project | Framework | Purpose |
 |---------|-----------|---------|
-| `NuxAiMemoryStore.UnitTests` | NUnit 4.6 + Moq | Unit tests for service logic and response DTOs |
-| `NuxAiMemoryStore.IntegrationTests` | NUnit 4.6 + WebApplicationFactory | End-to-end HTTP API tests with real middleware |
+| `NuxAiMemoryStore.UnitTests` | NUnit 5.0 + Moq | Unit tests for service logic and response DTOs |
+| `NuxAiMemoryStore.IntegrationTests` | NUnit 5.0 + WebApplicationFactory | End-to-end HTTP API tests with real middleware |
 
 ---
 
