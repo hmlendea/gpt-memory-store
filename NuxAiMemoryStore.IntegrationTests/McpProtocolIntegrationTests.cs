@@ -56,6 +56,9 @@ namespace NuxAiMemoryStore.IntegrationTests
         }
 
         private void ReconfigureLimits(IEnumerable<KeyValuePair<string, string>> limits)
+            => ReconfigureWithSettings(limits);
+
+        private void ReconfigureWithSettings(IEnumerable<KeyValuePair<string, string>> settingsOverrides)
         {
             client.Dispose();
             applicationFactory.Dispose();
@@ -71,9 +74,9 @@ namespace NuxAiMemoryStore.IntegrationTests
                             ["McpSettings:Resource"] = "https://memory.example/mcp"
                         };
 
-                    foreach (KeyValuePair<string, string> limit in limits)
+                    foreach (KeyValuePair<string, string> setting in settingsOverrides)
                     {
-                        settings[limit.Key] = limit.Value;
+                        settings[setting.Key] = setting.Value;
                     }
 
                     configuration.AddInMemoryCollection(settings);
@@ -158,6 +161,59 @@ namespace NuxAiMemoryStore.IntegrationTests
                 Assert.That(FindTool(tools, "memory_update").ProtocolTool.Annotations!.DestructiveHint, Is.True);
                 Assert.That(FindTool(tools, "memory_delete").ProtocolTool.Annotations!.DestructiveHint, Is.True);
             }
+        }
+
+        [Test]
+        public async Task GivenAnAuthenticatedProtocolClient_WhenListingTools_ThenWriteToolDescriptionsRequireBritishEnglish()
+        {
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            IList<McpClientTool> tools = await mcpClient.ListToolsAsync();
+            string addDescription = FindTool(tools, "memory_add").ProtocolTool.Description!;
+            string updateDescription = FindTool(tools, "memory_update").ProtocolTool.Description!;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(addDescription, Does.Contain("British English"));
+                Assert.That(addDescription, Does.Contain("content, summary, tags and source"));
+                Assert.That(updateDescription, Does.Contain("British English"));
+                Assert.That(updateDescription, Does.Contain("content, summary, tags and source"));
+            }
+        }
+
+        [Test]
+        public async Task GivenAConfiguredLanguage_WhenListingTools_ThenWriteToolDescriptionsUseTheConfiguredLanguage()
+        {
+            ReconfigureWithSettings(new Dictionary<string, string>
+            {
+                ["MemorySettings:Language"] = "Norwegian"
+            });
+
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            IList<McpClientTool> tools = await mcpClient.ListToolsAsync();
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(FindTool(tools, "memory_add").ProtocolTool.Description, Does.Contain("Norwegian"));
+                Assert.That(FindTool(tools, "memory_update").ProtocolTool.Description, Does.Contain("Norwegian"));
+                Assert.That(FindTool(tools, "memory_add").ProtocolTool.Description, Does.Not.Contain("British English"));
+            }
+        }
+
+        [Test]
+        public async Task GivenLanguageEnforcementDisabled_WhenListingTools_ThenWriteToolDescriptionsOmitTheLanguageRequirement()
+        {
+            ReconfigureWithSettings(new Dictionary<string, string>
+            {
+                ["MemorySettings:IsLanguageEnforced"] = "false"
+            });
+
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            IList<McpClientTool> tools = await mcpClient.ListToolsAsync();
+
+            Assert.That(FindTool(tools, "memory_add").ProtocolTool.Description, Does.Not.Contain("British English"));
         }
 
         [TestCase("memory_add")]

@@ -128,7 +128,9 @@ The principal runtime sequence is:
 | `NuciLogger` | Emit structured lifecycle events for memory operations. | `NuciLoggerSettings` | Singleton |
 | `MemoryTools` | Expose structured MCP read/write operations through `IMemoryService`. | MCP SDK, `IMemoryService` | SDK-created instances |
 | `McpAuthenticationExtensions` | Conditionally configure JWT bearer validation, required scope and protected-resource metadata. | ASP.NET Core authentication, external OAuth authority | Composition-owned |
+| `MemoryLanguageFilter` | Append the configured memory language requirement to the write tool descriptions when tools are listed. | MCP SDK request filters, `MemorySettings` | Composition-owned |
 | `McpSettings` | Bind MCP enablement, authority, resource and required scope. | ASP.NET Core configuration | Singleton |
+| `MemorySettings` | Bind the stored memory language and whether the write tool descriptions must demand it. | ASP.NET Core configuration | Singleton |
 
 ## 🗂️ Architectural Areas
 
@@ -189,6 +191,7 @@ Boundary rules:
 - The endpoint is mapped only when `McpSettings:IsEnabled` is true.
 - MCP uses the external OAuth authority; the application does not issue tokens or accept the REST API key.
 - Tools depend on `IMemoryService`, not repositories.
+- A list-tools request filter appends the configured memory language requirement to the `memory_add` and `memory_update` descriptions; it names content, summary, tags and source, and it is withdrawn when `MemorySettings:IsLanguageEnforced` is false.
 - Read tools, including the summary-only `memory_get_summaries` and `memory_get_summaries_by_tag`, the tag-only `memory_get_tags`, and the tag-filtered `memory_get_by_tag`, return budget-aware pages and never expose fields beyond their documented contract.
 
 ### Persistence and Configuration
@@ -199,7 +202,7 @@ Paths:
 - `NuxAiMemoryStore/ServiceCollectionExtensions.cs`
 
 Responsibilities:
-- Define the persisted data object and bind security, data-store, and logger settings.
+- Define the persisted data object and bind security, data-store, memory-language, and logger settings.
 - Select NuciDAL JSON persistence and logging implementations during composition.
 
 Boundary rules:
@@ -310,6 +313,7 @@ Every memory action creates `NuciApiAuthorisation.ApiKey` from `SecuritySettings
 |--------------------|--------|----------------|---------------------------|
 | `mcpSettings` | ASP.NET Core configuration, with disabled defaults in `appsettings.json` | MCP endpoint enablement, OAuth authority, resource audience and scope | Enable only with HTTPS authority/resource values; provider setup is external |
 | `securitySettings` | ASP.NET Core configuration, with a template in `appsettings.json` | Shared API key for controller authorisation | Provide the genuine value from a trusted deployment secret source; do not commit it |
+| `memorySettings` | ASP.NET Core configuration, defaulting to British English | Language stored memories must use and whether the write tool descriptions demand it | Bound once at startup; advisory only and not enforced in code |
 | `dataStoreSettings` | ASP.NET Core configuration | JSON memory-store path | Bound once at startup; path may be relative to the process working directory |
 | `nuciLoggerSettings` | ASP.NET Core configuration | NuciLogger file destination and file-output activation | Bound once at startup; log location must be writable when file output is active |
 
