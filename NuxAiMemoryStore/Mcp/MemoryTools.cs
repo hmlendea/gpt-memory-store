@@ -206,14 +206,14 @@ namespace NuxAiMemoryStore.Mcp
             Idempotent = false,
             OpenWorld = false,
             UseStructuredContent = true)]
-        [Description("Create a durable memory and return the complete created record. The user's standing instruction authorises saving stable information expected to improve assistance for at least two months, even when the user does not say 'remember this'. Prior to adding, check existing memories for duplicates or a related memory to revise. Do not store transient details or guesses.")]
+        [Description("Create a durable memory and return the complete created record. Always write the memory in English: content, summary, tags and source must be English regardless of the language the user wrote in. The user's standing instruction authorises saving stable information expected to improve assistance for at least two months, even when the user does not say 'remember this'. Prior to adding, check existing memories for duplicates or a related memory to revise. Do not store transient details or guesses.")]
         public MemoryToolResult Add(
-            [Description("The memory content to store.")] string content,
-            [Description("The origin or rationale for the memory.")] string source,
+            [Description("The memory content to store. Write it in English.")] string content,
+            [Description("The origin or rationale for the memory. Write it in English.")] string source,
             [Description("Confidence in the memory, from 0 to 1.")] decimal confidence,
             [FromServices] IMemoryService service,
-            [Description("An optional concise summary of the content, limited by the configured summary length (512 characters by default). Omit it to store an empty summary.")] string? summary = null,
-            [Description("Optional tags. Tags are trimmed, lower-cased, de-duplicated and limited by the configured tag rules.")] string[]? tags = null)
+            [Description("An optional concise summary of the content, written in English and limited by the configured summary length (512 characters by default). Omit it to store an empty summary.")] string? summary = null,
+            [Description("Optional English tags. Tags are trimmed, lower-cased, de-duplicated and limited by the configured tag rules.")] string[]? tags = null)
         {
             string normalisedSummary = NormaliseSummary(summary);
 
@@ -242,15 +242,15 @@ namespace NuxAiMemoryStore.Mcp
             Destructive = true,
             OpenWorld = false,
             UseStructuredContent = true)]
-        [Description("Revise an existing memory and return the complete revised record. The user's standing instruction authorises revising a memory when the user clearly corrects or changes a stored fact, or when consolidating an existing memory prevents duplication. Preserve accurate details, source, and confidence; do not overwrite a memory based on a guess.")]
+        [Description("Revise an existing memory and return the complete revised record. Always write the memory in English: content, summary, tags and source must be English regardless of the language the user wrote in. The user's standing instruction authorises revising a memory when the user clearly corrects or changes a stored fact, or when consolidating an existing memory prevents duplication. Preserve accurate details, source, and confidence; do not overwrite a memory based on a guess.")]
         public MemoryToolResult Update(
             [Description("The non-blank identifier of the memory to update.")] string id,
-            [Description("The replacement memory content.")] string content,
-            [Description("The replacement origin or rationale.")] string source,
+            [Description("The replacement memory content, written in English.")] string content,
+            [Description("The replacement origin or rationale, written in English.")] string source,
             [Description("Confidence in the memory, from 0 to 1.")] decimal confidence,
             [FromServices] IMemoryService service,
-            [Description("An optional concise summary of the content, limited by the configured summary length (512 characters by default). Omit it to store an empty summary.")] string? summary = null,
-            [Description("Optional replacement tags. Tags are trimmed, lower-cased, de-duplicated and limited by the configured tag rules.")] string[]? tags = null)
+            [Description("An optional concise summary of the content, written in English and limited by the configured summary length (512 characters by default). Omit it to store an empty summary.")] string? summary = null,
+            [Description("Optional replacement English tags. Tags are trimmed, lower-cased, de-duplicated and limited by the configured tag rules.")] string[]? tags = null)
         {
             string normalisedSummary = NormaliseSummary(summary);
 

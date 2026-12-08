@@ -69,6 +69,8 @@ All tools return structured content. Read tools are idempotent; update and delet
 
 `summary` and `tags` are optional on the write tools. Omitting either, or passing `null`, stores an empty value; tags are trimmed, lower-cased, de-duplicated and validated against the configured count and length limits. Passing tags on `memory_update` replaces the complete stored tag set.
 
+Every stored value must be written in English, whatever language the user wrote in. The `memory_add` and `memory_update` descriptions state this explicitly, and each of their field descriptions repeats it, so content, source, summary and tags are always stored in English.
+
 `memory_get_all` is paged rather than unbounded. `page` defaults to `1`, and `pageSize` defaults to `limitsSettings.defaultPageSize` (`50`) and must not exceed `limitsSettings.maxPageSize` (`200`). The character budget (`limitsSettings.maxFullMemoryPageCharacters`, default `21000`) normally stops a page before the record count does, so a single call never returns the whole collection when it exceeds `limitsSettings.maxResponseCharacters` (default `24000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete collection.
 
 `memory_get_summaries` returns only the identifier, both timestamps, the summary and the tags; content, source and confidence are never returned. It shares the pagination defaults and limits of `memory_get_all`, but its page is bounded by `limitsSettings.maxSummaryPageCharacters` (default `9000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete summary collection.
@@ -238,6 +240,8 @@ enforces none of these rules in code. The expected workflow is:
 - Add a memory for stable information expected to improve assistance for at least two months,
   prior to checking existing memories for duplicates or a related record to revise. Assign tags when
   they aid later retrieval.
+- Write every memory in English: content, summary, tags and source must be English regardless of the
+  language the user wrote in.
 - Call `memory_get_tags` to discover the normalised tags in use before retrieving memories by tag,
   then call `memory_get_by_tag` for complete records or `memory_get_summaries_by_tag` for metadata
   only, following `nextPage` while `hasMore` is `true`.
