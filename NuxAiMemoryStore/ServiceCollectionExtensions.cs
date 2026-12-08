@@ -29,19 +29,23 @@ namespace NuxAiMemoryStore
             DataStoreSettings dataStoreSettings = new();
             SecuritySettings securitySettings = new();
             LimitsSettings limitsSettings = new();
+            MemorySettings memorySettings = new();
             NuciLoggerSettings loggingSettings = new();
 
             configuration.Bind(nameof(DataStoreSettings), dataStoreSettings);
             configuration.Bind(nameof(SecuritySettings), securitySettings);
             configuration.Bind(nameof(LimitsSettings), limitsSettings);
+            configuration.Bind(nameof(MemorySettings), memorySettings);
             configuration.Bind(nameof(NuciLoggerSettings), loggingSettings);
 
             ValidateLimits(limitsSettings);
+            ValidateMemorySettings(memorySettings);
 
             memoryStorePath = dataStoreSettings.MemoryStorePath;
 
             services.AddSingleton(dataStoreSettings);
             services.AddSingleton(securitySettings);
+            services.AddSingleton(memorySettings);
             services.AddSingleton(loggingSettings);
             services.AddSingleton(CreateMemoryLimits(limitsSettings));
 
@@ -57,7 +61,8 @@ namespace NuxAiMemoryStore
 
             services.AddMcpServer()
                 .WithHttpTransport()
-                .WithTools<MemoryTools>();
+                .WithTools<MemoryTools>()
+                .WithRequestFilters(filters => filters.AddListToolsFilter(MemoryLanguageFilter.CreateFilter()));
 
             return services;
         }
@@ -105,6 +110,15 @@ namespace NuxAiMemoryStore
             {
                 throw new InvalidOperationException(
                     "The limitsSettings:SearchTimeoutMilliseconds limit must be between 1 and 5000 inclusive.");
+            }
+        }
+
+        private static void ValidateMemorySettings(MemorySettings settings)
+        {
+            if (settings.IsLanguageEnforced && string.IsNullOrWhiteSpace(settings.Language))
+            {
+                throw new InvalidOperationException(
+                    "The memorySettings:Language value is required when memorySettings:IsLanguageEnforced is true.");
             }
         }
 

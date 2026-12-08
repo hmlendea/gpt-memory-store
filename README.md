@@ -144,6 +144,8 @@ The subsequent settings are recognised:
 | `mcpSettings` | `requiredScope` | `string` | `memories` | When MCP is enabled | Required token scope for MCP access |
 | `securitySettings` | `apiKey` | `string` | No usable default | Yes | Shared secret presented by REST clients through the `Authorization` header |
 | `dataStoreSettings` | `memoryStorePath` | `string` | `Data/memories.json` | Yes | JSON memory-store path, relative to the application working directory when not absolute |
+| `memorySettings` | `language` | `string` | `British English` | When language enforcement is active | Language every stored memory field must be written in |
+| `memorySettings` | `isLanguageEnforced` | `boolean` | `true` | No | Requires the write tool descriptions to demand the configured memory language |
 | `limitsSettings` | `maxContentLength` | `integer` | `20000` | No | Maximum content length accepted on writes |
 | `limitsSettings` | `maxSummaryLength` | `integer` | `512` | No | Maximum summary length accepted on writes |
 | `limitsSettings` | `maxResponseCharacters` | `integer` | `24000` | No | Maximum response character budget |
@@ -168,7 +170,7 @@ Configuration is bound to singleton settings during startup. Restart the applica
 
 ### Secret Management
 
-The committed configuration contains non-secret template values. Provide the genuine REST API key and OAuth provider settings through trusted configuration. ASP.NET Core environment configuration maps `SecuritySettings__ApiKey` to `securitySettings.apiKey`, maps MCP values through `McpSettings__IsEnabled`, `McpSettings__Authority`, `McpSettings__Resource`, and `McpSettings__RequiredScope`, and maps every ceiling through the `LimitsSettings__` prefix, for example `LimitsSettings__MaxSummaryLength`.
+The committed configuration contains non-secret template values. Provide the genuine REST API key and OAuth provider settings through trusted configuration. ASP.NET Core environment configuration maps `SecuritySettings__ApiKey` to `securitySettings.apiKey`, maps MCP values through `McpSettings__IsEnabled`, `McpSettings__Authority`, `McpSettings__Resource`, and `McpSettings__RequiredScope`, maps the stored memory language through `MemorySettings__Language` and `MemorySettings__IsLanguageEnforced`, and maps every ceiling through the `LimitsSettings__` prefix, for example `LimitsSettings__MaxSummaryLength`.
 
 ## 🧩 Compatibility
 

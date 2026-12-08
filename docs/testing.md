@@ -195,6 +195,20 @@ public void GivenRepositoryThrowsOnAdd_WhenCreating_ThenExceptionIsRethrown()
 | **Validation** | Non-positive limit (per limit), default page size above maximum page size, search timeout outside the `1`–`5000` range, page or summary budget above the response budget, content that cannot fit a page, default content-fit relationship |
 | **Resolution** | A single `MemoryLimits` snapshot is resolved from the container |
 
+#### MemorySettingsTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Binding** | British English enforced by default, language and enforcement overrides applied |
+| **Validation** | Enforcement without a language prevents startup; disabled enforcement with a blank language is accepted |
+
+#### MemoryLanguageFilterTests.cs
+
+| Category | Tests |
+|----------|-------|
+| **Application** | Write tools receive the language requirement, the configured language replaces the default, disabled enforcement leaves descriptions unchanged, a blank language falls back to British English, read tools are untouched |
+| **Idempotency** | Re-applying does not duplicate the requirement, disabling enforcement removes a previously applied requirement, the requirement follows the existing description |
+
 #### MemoryToolsTests.cs
 
 | Category | Tests |
@@ -539,6 +553,9 @@ public void TearDown()
 | `GivenAnUnauthenticatedProtocolClient_WhenConnecting_ThenTheServerChallengesIt` | Unauthenticated connection is rejected |
 | `GivenAnAuthenticatedProtocolClient_WhenListingTools_ThenAllMemoryToolsAreDiscovered` | Exact tool set discovery |
 | `GivenAnAuthenticatedProtocolClient_WhenListingTools_ThenAnnotationsAreUnchanged` | Read, idempotent and destructive hints preserved |
+| `GivenAnAuthenticatedProtocolClient_WhenListingTools_ThenWriteToolDescriptionsRequireBritishEnglish` | `memory_add` and `memory_update` descriptions demand British English for content, summary, tags and source |
+| `GivenAConfiguredLanguage_WhenListingTools_ThenWriteToolDescriptionsUseTheConfiguredLanguage` | `memorySettings.language` drives the requirement the write tool descriptions carry |
+| `GivenLanguageEnforcementDisabled_WhenListingTools_ThenWriteToolDescriptionsOmitTheLanguageRequirement` | `memorySettings.isLanguageEnforced` set to `false` withdraws the language requirement |
 | `GivenAnAuthenticatedProtocolClient_WhenInspectingWriteToolSchemas_ThenSummaryIsOptionalAndNullable` | `summary` in `memory_add` and `memory_update` schemas is a nullable string absent from `required` |
 | `GivenSummary_WhenAdding_ThenStructuredContentAndStoredRecordIncludeSummary` | Summary round-trips through `memory_add` and `memory_get` |
 | `GivenNoSummary_WhenAdding_ThenStructuredContentIncludesEmptySummary` | Explicit `null` summary stores and returns an empty string |

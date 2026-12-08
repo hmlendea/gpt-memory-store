@@ -116,6 +116,23 @@ Invalid values throw `InvalidOperationException` during startup and the applicat
 
 ---
 
+### MemorySettings
+
+**Configuration Section:** `memorySettings`
+
+Controls the language in which stored memories must be written. The requirement is advisory: the server appends it to the `memory_add` and `memory_update` tool descriptions when listing MCP tools, and nothing is enforced in code.
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| Language | string | `British English` | Language named in the write tool descriptions; content, summary, tags and source must all use it |
+| IsLanguageEnforced | boolean | `true` | Appends the language requirement to the `memory_add` and `memory_update` descriptions |
+
+**Environment Variables:** `MemorySettings__Language` and `MemorySettings__IsLanguageEnforced`.
+
+When `IsLanguageEnforced` is `true`, `Language` must be non-blank; a blank value prevents startup. When enforcement is `false`, the language requirement is withdrawn from the tool descriptions and `Language` may be blank.
+
+---
+
 ### NuciLoggerSettings
 
 **Configuration Section:** `nuciLoggerSettings`
@@ -153,6 +170,10 @@ Structured log entries include:
   "dataStoreSettings": {
     "memoryStorePath": "Data/memories.json"
   },
+  "memorySettings": {
+    "language": "British English",
+    "isLanguageEnforced": true
+  },
   "limitsSettings": {
     "maxContentLength": 20000,
     "maxSummaryLength": 512,
@@ -183,6 +204,8 @@ Structured log entries include:
 |---------------------|---------|---------|
 | `SecuritySettings__ApiKey` | `securitySettings.apiKey` | `sk-abc123...` |
 | `DataStoreSettings__MemoryStorePath` | `dataStoreSettings.memoryStorePath` | `/data/memories.json` |
+| `MemorySettings__Language` | `memorySettings.language` | `British English` |
+| `MemorySettings__IsLanguageEnforced` | `memorySettings.isLanguageEnforced` | `true` |
 | `LimitsSettings__MaxContentLength` | `limitsSettings.maxContentLength` | `20000` |
 | `LimitsSettings__MaxSummaryLength` | `limitsSettings.maxSummaryLength` | `512` |
 | `LimitsSettings__MaxPageSize` | `limitsSettings.maxPageSize` | `200` |
@@ -228,7 +251,8 @@ Use your platform's secret management:
 
 ## Validation
 
-The application performs minimal validation at startup:
+TheMemorySettings`: Throws `InvalidOperationException` when `IsLanguageEnforced` is `true` and `Language` is blank
+- ` application performs minimal validation at startup:
 - `MemoryStorePath`: Throws `ArgumentException` if null/whitespace
 - `LimitsSettings`: Throws `InvalidOperationException` when a limit is not positive or when a page, response-budget or content-fit relationship is violated
 - `ApiKey`: No validation; empty key allows unauthenticated access
