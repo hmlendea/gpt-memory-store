@@ -262,6 +262,7 @@ NuxAiMemoryStore.IntegrationTests/
 ├── McpAuthenticationTests.cs               # MCP endpoint authentication and discovery
 ├── McpProtocolIntegrationTests.cs          # MCP tool discovery, schemas, annotations, pagination, summaries, tags, tag-filtered retrieval, batch retrieval, search and structured content
 ├── MemoriesApiTestBase.cs                 # Shared factory, client, request and JSON helpers
+├── MemoriesApiContractIntegrationTests.cs # REST contract, authorisation and field-shape tests
 ├── MemoriesApiIntegrationTests.cs          # Existing HTTP endpoint regression tests
 ├── MemoriesApiLimitsIntegrationTests.cs   # Configured content/summary limits
 ├── MemoriesApiLegacyStoreIntegrationTests.cs # Legacy summary compatibility
