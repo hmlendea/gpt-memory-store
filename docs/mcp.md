@@ -69,7 +69,7 @@ All tools return structured content. Read tools are idempotent; update and delet
 
 `summary` and `tags` are optional on the write tools. Omitting either, or passing `null`, stores an empty value; tags are trimmed, lower-cased, de-duplicated and validated against the configured count and length limits. Passing tags on `memory_update` replaces the complete stored tag set.
 
-Every stored value must be written in the configured memory language, British English by default, whatever language the user wrote in. The `memory_add` and `memory_update` descriptions state this explicitly, naming content, summary, tags and source, and the server appends the requirement to both descriptions when listing tools. Configure it through `memorySettings.language`; set `memorySettings.isLanguageEnforced` to `false` to withdraw the requirement from the tool descriptions. Nothing is enforced in code, so the requirement is advisory guidance for the client model.
+Every stored value must be written in the configured memory language, British English by default, whatever language the user wrote in. The `memory_add` and `memory_update` descriptions state this explicitly, naming content, summary, tags and source. The `memory_get_by_tag` and `memory_get_summaries_by_tag` descriptions require the tag to use the configured language, and the `memory_search` and `memory_search_summaries` descriptions require search terms to use it. The server appends these requirements when listing tools. Configure it through `memorySettings.language`; set `memorySettings.isLanguageEnforced` to `false` to withdraw the requirements from the tool descriptions. Nothing is enforced in code, so the requirement is advisory guidance for the client model.
 
 `memory_get_all` is paged rather than unbounded. `page` defaults to `1`, and `pageSize` defaults to `limitsSettings.defaultPageSize` (`50`) and must not exceed `limitsSettings.maxPageSize` (`200`). The character budget (`limitsSettings.maxFullMemoryPageCharacters`, default `21000`) normally stops a page before the record count does, so a single call never returns the whole collection when it exceeds `limitsSettings.maxResponseCharacters` (default `24000`). Continue requesting `nextPage` while `hasMore` is `true` to read the complete collection, retrieving each page with a separate tool call rather than requesting several pages in a single call.
 
@@ -245,11 +245,13 @@ enforces none of these rules in code. The expected workflow is:
   and source must all use it regardless of the language the user wrote in.
 - Call `memory_get_tags` to discover the normalised tags in use before retrieving memories by tag,
   then call `memory_get_by_tag` for complete records or `memory_get_summaries_by_tag` for metadata
-  only, following `nextPage` while `hasMore` is `true` with a separate tool call per page.
+  only, following `nextPage` while `hasMore` is `true` with a separate tool call per page. Use the
+  configured memory language for the tag.
 - Call `memory_search` for complete records, or `memory_search_summaries` for metadata only, whose
   content, summary or tags match a case-insensitive regular expression; summary search never
   inspects content. Follow `nextPage` while `hasMore` is `true` with a separate tool call per page,
-  and keep patterns specific because each evaluation is bounded by `searchTimeoutMilliseconds`.
+  and keep patterns specific because each evaluation is bounded by `searchTimeoutMilliseconds`. Use
+  the configured memory language for search terms.
 - Revise a memory when the user corrects a stored fact or when consolidating an existing memory
   prevents duplication, preserving accurate details, source, and confidence.
 - Delete only on an explicit deletion request or a clear statement of invalidity, preferring a

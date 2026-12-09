@@ -202,6 +202,27 @@ namespace NuxAiMemoryStore.IntegrationTests
         }
 
         [Test]
+        public async Task GivenAConfiguredLanguage_WhenListingSearchAndTagTools_ThenTheirInputsUseTheConfiguredLanguage()
+        {
+            ReconfigureWithSettings(new Dictionary<string, string>
+            {
+                ["MemorySettings:Language"] = "Norwegian"
+            });
+
+            await using McpClient mcpClient = await CreateAuthenticatedClientAsync();
+
+            IList<McpClientTool> tools = await mcpClient.ListToolsAsync();
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(FindTool(tools, "memory_get_by_tag").ProtocolTool.Description, Does.Contain("Norwegian").And.Contain("the tag must use it"));
+                Assert.That(FindTool(tools, "memory_get_summaries_by_tag").ProtocolTool.Description, Does.Contain("Norwegian").And.Contain("the tag must use it"));
+                Assert.That(FindTool(tools, "memory_search").ProtocolTool.Description, Does.Contain("Norwegian").And.Contain("search terms must use it"));
+                Assert.That(FindTool(tools, "memory_search_summaries").ProtocolTool.Description, Does.Contain("Norwegian").And.Contain("search terms must use it"));
+            }
+        }
+
+        [Test]
         public async Task GivenLanguageEnforcementDisabled_WhenListingTools_ThenWriteToolDescriptionsOmitTheLanguageRequirement()
         {
             ReconfigureWithSettings(new Dictionary<string, string>

@@ -191,7 +191,7 @@ Boundary rules:
 - The endpoint is mapped only when `McpSettings:IsEnabled` is true.
 - MCP uses the external OAuth authority; the application does not issue tokens or accept the REST API key.
 - Tools depend on `IMemoryService`, not repositories.
-- A list-tools request filter appends the configured memory language requirement to the `memory_add` and `memory_update` descriptions; it names content, summary, tags and source, and it is withdrawn when `MemorySettings:IsLanguageEnforced` is false.
+- A list-tools request filter appends the configured memory language requirement to the `memory_add` and `memory_update` descriptions; it names content, summary, tags and source. It also requires the configured language for tag inputs on `memory_get_by_tag` and `memory_get_summaries_by_tag`, and search terms on `memory_search` and `memory_search_summaries`. All requirements are withdrawn when `MemorySettings:IsLanguageEnforced` is false.
 - Read tools, including the summary-only `memory_get_summaries` and `memory_get_summaries_by_tag`, the tag-only `memory_get_tags`, and the tag-filtered `memory_get_by_tag`, return budget-aware pages and never expose fields beyond their documented contract.
 
 ### Persistence and Configuration
