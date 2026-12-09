@@ -255,7 +255,7 @@ dotnet test NuxAiMemoryStore.IntegrationTests/NuxAiMemoryStore.IntegrationTests.
 
 ### Continuous Integration
 
-The `.github/workflows/dotnet.yml` workflow restores dependencies, compiles the solution, and executes the test suite on Ubuntu for pushes and pull requests associated with `master`. The `.github/workflows/security.yml` workflow performs vulnerability scanning and CodeQL analysis on the same triggers plus a weekly schedule. The setup, build, and test commands above reproduce those checks locally.
+The `.github/workflows/dotnet.yml` workflow restores dependencies, compiles the solution, and executes the test suite on Ubuntu for pushes and pull requests associated with `master`. The `.github/workflows/security.yml` workflow derives the .NET SDK version from `NuxAiMemoryStore/NuxAiMemoryStore.csproj`, checks vulnerable NuGet packages, and performs CodeQL analysis on the same triggers plus a weekly schedule. The setup, build, and test commands above reproduce the build checks locally.
 
 ### Release
 
@@ -269,7 +269,7 @@ The workflow downloads and executes the external release helper from `https://ra
 |----------|---------|--------------|
 | [ .NET ](https://github.com/hmlendea/nuxai-memory-store/blob/master/.github/workflows/dotnet.yml) | Continuous integration | Restores dependencies, builds the solution, and runs tests for pushes and pull requests to `master`. |
 | [ GitHub Release ](https://github.com/hmlendea/nuxai-memory-store/blob/master/.github/workflows/github-release.yml) | Release packaging | Builds runtime archives when a release is published and uploads them as release assets. |
-| [ Security ](https://github.com/hmlendea/nuxai-memory-store/blob/master/.github/workflows/security.yml) | Security analysis | Runs dependency vulnerability scanning and CodeQL analysis for pushes, pull requests, and the scheduled scan. |
+| [ Security ](https://github.com/hmlendea/nuxai-memory-store/blob/master/.github/workflows/security.yml) | Security analysis | Derives the .NET SDK version from the primary project, scans NuGet dependencies for known vulnerabilities, and runs CodeQL analysis for pushes, pull requests, and the scheduled scan. |
 
 ## 🗂️ Project Structure
 

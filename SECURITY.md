@@ -47,7 +47,7 @@ This project follows coordinated disclosure:
 
 ## 🔍 Automated Security Scanning
 
-This repository runs automated security scans on every push and pull request to `master`, plus a weekly schedule. The scan includes:
+This repository runs automated security scans on every push and pull request to `master`, plus a weekly schedule. The `.github/workflows/security.yml` workflow derives the .NET SDK version from `NuxAiMemoryStore/NuxAiMemoryStore.csproj`. The scan includes:
 - **Dependency vulnerability scanning** Checks all NuGet packages for known vulnerabilities using `dotnet list package --vulnerable --include-transitive`
 - **CodeQL static analysis** Performs semantic code analysis for C# to detect security flaws and quality issues
 
