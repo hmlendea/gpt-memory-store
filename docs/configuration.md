@@ -124,8 +124,8 @@ Controls the language in which stored memories must be written. The requirement 
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| Language | string | `British English` | Language named in the write tool descriptions; content, summary, tags and source must all use it |
-| IsLanguageEnforced | boolean | `true` | Appends the language requirement to the `memory_add` and `memory_update` descriptions |
+| Language | string | `British English` | Language named in the write, search and tag-filtered retrieval tool descriptions |
+| IsLanguageEnforced | boolean | `true` | Appends language requirements to the write, search and tag-filtered retrieval tool descriptions |
 
 **Environment Variables:** `MemorySettings__Language` and `MemorySettings__IsLanguageEnforced`.
 

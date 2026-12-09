@@ -67,6 +67,26 @@ namespace NuxAiMemoryStore.UnitTests.Mcp
         }
 
         [Test]
+        public void GivenSearchAndTagTools_WhenApplyingLanguage_ThenConfiguredLanguageIsRequired()
+        {
+            Tool getByTag = new() { Name = "memory_get_by_tag", Description = "Get by tag." };
+            Tool getSummariesByTag = new() { Name = "memory_get_summaries_by_tag", Description = "Get summaries by tag." };
+            Tool search = new() { Name = "memory_search", Description = "Search memories." };
+            Tool searchSummaries = new() { Name = "memory_search_summaries", Description = "Search summaries." };
+            MemorySettings settings = new() { Language = "Norwegian" };
+
+            MemoryLanguageFilter.ApplyLanguage([getByTag, getSummariesByTag, search, searchSummaries], settings);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(getByTag.Description, Does.Contain("Norwegian").And.Contain("the tag must use it"));
+                Assert.That(getSummariesByTag.Description, Does.Contain("Norwegian").And.Contain("the tag must use it"));
+                Assert.That(search.Description, Does.Contain("Norwegian").And.Contain("search terms must use it"));
+                Assert.That(searchSummaries.Description, Does.Contain("Norwegian").And.Contain("search terms must use it"));
+            }
+        }
+
+        [Test]
         public void GivenReadTools_WhenApplyingLanguage_ThenDescriptionsRemainUnchanged()
         {
             Tool getAll = new() { Name = "memory_get_all", Description = "Read memories." };

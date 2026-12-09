@@ -32,7 +32,7 @@ namespace NuxAiMemoryStore.Mcp
         {
             foreach (Tool tool in tools)
             {
-                if (!IsWriteTool(tool.Name))
+                if (!IsLanguageSensitiveTool(tool.Name))
                 {
                     continue;
                 }
@@ -41,15 +41,19 @@ namespace NuxAiMemoryStore.Mcp
 
                 if (settings.IsLanguageEnforced)
                 {
-                    description += BuildLanguageSentence(settings);
+                    description += BuildLanguageSentence(tool.Name, settings);
                 }
 
                 tool.Description = description;
             }
         }
 
-        private static bool IsWriteTool(string name)
+        private static bool IsLanguageSensitiveTool(string name)
             => string.Equals(name, "memory_add", StringComparison.Ordinal) ||
+                string.Equals(name, "memory_get_by_tag", StringComparison.Ordinal) ||
+                string.Equals(name, "memory_get_summaries_by_tag", StringComparison.Ordinal) ||
+                string.Equals(name, "memory_search", StringComparison.Ordinal) ||
+                string.Equals(name, "memory_search_summaries", StringComparison.Ordinal) ||
                 string.Equals(name, "memory_update", StringComparison.Ordinal);
 
         private static string StripLanguage(string? description)
@@ -69,8 +73,24 @@ namespace NuxAiMemoryStore.Mcp
             return description[..markerIndex];
         }
 
-        private static string BuildLanguageSentence(MemorySettings settings)
-            => $"{LanguageMarker}{ResolveLanguage(settings)}, whatever language the user wrote in: content, summary, tags and source must all be in it.";
+        private static string BuildLanguageSentence(string toolName, MemorySettings settings)
+        {
+            string language = ResolveLanguage(settings);
+
+            if (string.Equals(toolName, "memory_search", StringComparison.Ordinal) ||
+                string.Equals(toolName, "memory_search_summaries", StringComparison.Ordinal))
+            {
+                return $"{LanguageMarker}{language}, whatever language the user wrote in: search terms must use it.";
+            }
+
+            if (string.Equals(toolName, "memory_get_by_tag", StringComparison.Ordinal) ||
+                string.Equals(toolName, "memory_get_summaries_by_tag", StringComparison.Ordinal))
+            {
+                return $"{LanguageMarker}{language}, whatever language the user wrote in: the tag must use it.";
+            }
+
+            return $"{LanguageMarker}{language}, whatever language the user wrote in: content, summary, tags and source must all be in it.";
+        }
 
         private static string ResolveLanguage(MemorySettings settings)
         {
